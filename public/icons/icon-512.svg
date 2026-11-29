@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" role="img" aria-label="AquaVoice app icon">
+  <rect width="512" height="512" rx="112" fill="#087F8C"/>
+  <rect x="202" y="93" width="108" height="198" rx="54" fill="#FFFFFF"/>
+  <path d="M155 235c0 59 45 106 101 106s101-47 101-106" fill="none" stroke="#FFFFFF" stroke-width="32" stroke-linecap="round"/>
+  <path d="M256 341v53M198 403h116" fill="none" stroke="#FFFFFF" stroke-width="32" stroke-linecap="round"/>
+  <path d="M77 424c50-35 99-35 149 0s99 35 149 0 99-35 137-8v96H0v-64c26 0 52-8 77-24Z" fill="#A7F3D0"/>
+</svg>
