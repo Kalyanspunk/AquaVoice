@@ -32,7 +32,7 @@ export function LanguageSwitcher({
         <button
           aria-pressed={language === option.value}
           className={cn(
-            "min-h-10 rounded-lg px-3 text-sm font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
+            "min-h-11 rounded-lg px-2.5 text-sm font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
             language === option.value
               ? "bg-primary text-white"
               : "text-muted hover:bg-primary/5 hover:text-ink",

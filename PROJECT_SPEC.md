@@ -40,7 +40,7 @@ The first market is Telugu-speaking shrimp farmers in Andhra Pradesh. The produc
 - **Client:** Next.js App Router, React, strict TypeScript, Tailwind CSS, shadcn/ui patterns, and Lucide icons.
 - **Rendering:** Server Components by default; Client Components only for browser state and interactive controls.
 - **Validation:** Zod schemas at every input boundary, including browser input, server actions, integration responses, and AI-generated structures.
-- **Data and identity (later phase):** Supabase Auth and PostgreSQL with row-level security and auditable ownership fields.
+- **Data and identity:** Supabase Auth and PostgreSQL with row-level security, ownership fields, and a browser-only demo workspace.
 - **Voice and AI (later phase):** server-only adapters under `src/lib/speech` and `src/lib/ai`; provider secrets never enter client bundles.
 - **Domain organization:** route entry points in `src/app`; reusable UI in `src/components`; provider and validation boundaries in `src/lib`; shared types, configuration, and static data in their dedicated directories.
 - **Deployment:** Vercel-compatible builds with environment-specific secret configuration.
@@ -56,19 +56,21 @@ Establish the application structure, design tokens, responsive bilingual welcome
 
 ### Phase 2 — Farm onboarding and interaction design
 
-Design and implement accessible onboarding, farm/pond setup flows, navigation, reusable domain UI, manual review forms, and realistic local fixtures. Finalize the core domain vocabulary in Telugu and English.
+Implemented a bilingual, mobile-first frontend prototype with three-step onboarding, local farm and pond editing, a shared farm dashboard, and a sample voice workflow. Explicitly selecting Explore Demo opens Sri Lakshmi Aqua Farm and its three Vannamei ponds. Confirmed demo entries can be corrected or deleted and update the dashboard, history and reports.
+
+The prototype validates versioned, browser-local snapshots with Zod. Personal setup and demo records have distinct workspaces. Dates use the Asia/Kolkata farm calendar. The deterministic assistant covers sample transcripts, clarification, editable confirmation, retry and feed questions. Recharts displays aggregates with equivalent text tables.
 
 ### Phase 3 — Authentication and data layer
 
-Integrate Supabase Auth and PostgreSQL, design migrations, enforce row-level security, add typed repositories, and connect farm and pond persistence. Establish audit fields and backup/recovery practices.
+Phase 3 implements email and password authentication, protected account screens, resumable onboarding, farm and pond persistence, and manual activity CRUD through authenticated server actions. Demo Mode and account data use separate repositories. The PostgreSQL migrations enforce ownership, relationships, atomic activity writes and idempotency. Hosted acceptance requires migration review and verification with dedicated accounts.
 
 ### Phase 4 — Activity records
 
-Implement validated manual capture and lifecycle management for feed, water quality, mortality, expenses, medicines, and notes. Add activity history, filters, corrections, and pond-aware context.
+Expand record lifecycle workflows and introduce real voice recognition and transcript review for pond activities. Continue to require explicit confirmation for material writes.
 
 ### Phase 5 — Speech pipeline
 
-Add explicit microphone permission flows, recording controls, server-side speech-to-text, Telugu/English language handling, transcript review, and text-to-speech responses. Measure latency and transcription failure modes.
+Expand the speech pipeline with Telugu/English handling, spoken replies, and latency and transcription quality evaluation.
 
 ### Phase 6 — AI command and question handling
 
@@ -112,4 +114,4 @@ Complete threat modeling, penetration testing, privacy review, load testing, mul
 
 ## Current phase boundary
 
-Only Phase 1 is implemented. Authentication, data persistence, speech recognition, text-to-speech, AI parsing, analytics, payments, and live API endpoints are intentionally deferred.
+Phase 3 code and migrations are implemented. The hosted project must pass migration and Auth acceptance with dedicated accounts before Phase 4 rollout. The account assistant announces the planned voice integration. Demo conversations continue to use built-in examples. Live speech, spoken replies and AI command parsing are outside this phase.

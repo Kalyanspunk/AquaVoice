@@ -4,12 +4,14 @@ import { Mic2, ShieldCheck, Sparkles, Waves } from "lucide-react";
 import Link from "next/link";
 
 import { BrandMark } from "@/components/layout/brand-mark";
+import { ExploreDemoButton } from "@/components/layout/farm-shell";
 import { Button } from "@/components/ui/button";
 import { LanguageSwitcher } from "@/components/voice/language-switcher";
 import { welcomeContent } from "@/data/welcome-content";
+import { authCopy } from "@/data/auth-copy";
 import { usePreferredLanguage } from "@/hooks/use-preferred-language";
 
-export function WelcomeScreen() {
+export function WelcomeScreen({ accountEnabled }: { accountEnabled: boolean }) {
   const { language, selectLanguage } = usePreferredLanguage();
   const copy = welcomeContent[language];
 
@@ -28,25 +30,28 @@ export function WelcomeScreen() {
           />
         </header>
 
-        <section className="grid min-w-0 flex-1 items-center gap-12 py-12 lg:grid-cols-[1.08fr_0.92fr] lg:gap-20 lg:py-16">
+        <section className="grid min-w-0 flex-1 grid-cols-1 items-center gap-12 py-12 lg:grid-cols-[minmax(0,1.08fr)_minmax(0,0.92fr)] lg:gap-16 lg:py-16">
           <div className="min-w-0 max-w-2xl" lang={language}>
             <div className="inline-flex items-center gap-2 rounded-full border border-primary/15 bg-white/80 px-4 py-2 text-sm font-bold text-primary shadow-sm backdrop-blur-sm">
               <Sparkles aria-hidden="true" className="size-4" />
               {copy.eyebrow}
             </div>
 
-            <h1 className="mt-6 text-[clamp(2.7rem,8vw,5.8rem)] font-black leading-[0.98] tracking-[-0.055em] text-ink">
+            <h1 className="hero-title mt-6 text-[clamp(2.35rem,6.4vw,4.8rem)] font-black leading-[1.04] tracking-[-0.045em] text-ink">
               {copy.title}
             </h1>
-            <p className="mt-6 max-w-xl text-lg leading-8 text-muted sm:text-xl sm:leading-9">
+            <p className="mt-5 font-bold text-primary-dark">{copy.tagline}</p>
+            <p className="mt-2 max-w-xl text-lg leading-8 text-muted">
               {copy.description}
             </p>
 
-            <div className="mt-8 flex flex-col gap-3 sm:flex-row">
+            <div className="mt-7 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
               <Button asChild size="lg">
-                <Link href="/onboarding">{copy.getStarted}</Link>
+                <Link href={accountEnabled ? "/signup" : "/onboarding"}>{copy.getStarted}</Link>
               </Button>
-              <Button asChild size="lg" variant="secondary">
+              <Button asChild variant="secondary"><Link href="/login">{authCopy[language].login}</Link></Button>
+              <ExploreDemoButton />
+              <Button asChild size="lg" variant="ghost">
                 <Link href="/assistant">
                   <Mic2 aria-hidden="true" className="size-5" />
                   {copy.tryAssistant}
