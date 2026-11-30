@@ -90,9 +90,10 @@ test("assistant handles clarification, retry and a question without saving an un
   await page.getByRole("link", { name: "View details: Pond 2" }).click();
   await page.getByRole("link", { name: "Speak for this pond" }).click();
   await expect(page.getByText("Recording context · Pond 2")).toBeVisible();
-  await page.getByRole("button", { name: "Start demo listening" }).click();
+  await page.getByRole("button", { name: "Try a sample command" }).click();
   await expect(page.getByTestId("voice-state")).toHaveText("Listening · simulated");
   await expect(page.locator(".voice-wave-active span").first()).toHaveCSS("animation-name", "none");
+  await page.getByRole("button", { name: "Cancel sample" }).click();
   await page.getByTestId("command-missing-pond").click();
   await expect(page.getByTestId("voice-state")).toHaveText("Pond needed");
   await page.getByRole("button", { name: "Use Pond 3" }).click();

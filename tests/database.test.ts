@@ -4,12 +4,14 @@ import { randomUUID } from "node:crypto";
 
 import { workspaceResultSchema } from "@/lib/farm/repository";
 import { dashboardMetrics } from "@/lib/farm/data";
+import { quotaResultSchema } from "@/lib/speech/endpoint";
 import { migrateTestDatabase } from "./postgres";
 
 test("PostgreSQL migration policies, constraints, transactions and idempotency", async (t) => {
   const db = await migrateTestDatabase();
   const userA = randomUUID();
   const userB = randomUUID();
+  const userWithoutFarm = randomUUID();
   const pondA = randomUUID();
   const pondB = randomUUID();
   const date = "2025-08-09";
@@ -44,7 +46,7 @@ test("PostgreSQL migration policies, constraints, transactions and idempotency",
   }
 
   try {
-    await db.query("insert into auth.users(id) values ($1), ($2)", [userA, userB]);
+    await db.query("insert into auth.users(id) values ($1), ($2), ($3)", [userA, userB, userWithoutFarm]);
     await t.test("drafts are private and onboarding retries return the same farm", async () => {
       await asUser(userA);
       await db.query("select public.aq_save_draft($1::jsonb)", [JSON.stringify(onboarding(pondA, "Farmer A"))]);
@@ -82,6 +84,91 @@ test("PostgreSQL migration policies, constraints, transactions and idempotency",
       await assert.rejects(db.query("select id from public.farms"), { code: "42501" });
       await assert.rejects(db.query("select public.aq_workspace()"), { code: "42501" });
       await assert.rejects(db.query("select public.aq_save_draft('{}'::jsonb)"), { code: "42501" });
+      await assert.rejects(db.query("select public.aq_claim_transcription($1)", [randomUUID()]), { code: "42501" });
+    });
+
+    await t.test("speech quota is private, idempotent and limited per enrolled account", async () => {
+      async function claim(id = randomUUID()) {
+        const { rows } = await db.query<{ quota: unknown }>("select public.aq_claim_transcription($1) quota", [id]);
+        return quotaResultSchema.parse(rows[0].quota);
+      }
+
+      await asUser(userWithoutFarm);
+      assert.equal((await claim()).state, "forbidden");
+      await asUser(userA);
+      await assert.rejects(db.query("select * from aquavoice_private.transcription_requests"), { code: "42501" });
+      const id = randomUUID();
+      assert.equal((await claim(id)).state, "accepted");
+      assert.equal((await claim(id)).state, "duplicate");
+      for (let i = 0; i < 4; i++) assert.equal((await claim()).state, "accepted");
+      const minute = await claim();
+      assert.ok(minute.state === "limited" && minute.retryAfter > 0 && minute.retryAfter <= 60);
+
+      await asUser(userB);
+      assert.equal((await claim(id)).state, "accepted");
+      await db.exec("reset role");
+      await db.query(`insert into aquavoice_private.transcription_requests (user_id, request_id, requested_at)
+        select $1, gen_random_uuid(), now() - n * interval '2 minutes' from generate_series(1, 23) n`, [userB]);
+      await asUser(userB);
+      const day = await claim();
+      assert.ok(day.state === "limited" && day.retryAfter > 60 && day.retryAfter <= 86_400);
+    });
+
+    await t.test("command leases, revisions and quotas isolate farms and preserve a draft after failure", async () => {
+      async function farmId() {
+        const { rows } = await db.query<{ id: string }>("select id from public.farms");
+        return rows[0].id;
+      }
+      async function begin(farm: string, conversation: string, id: string, revision: number) {
+        const { rows } = await db.query<{ result: { state: string; snapshot?: string; retryAfter?: number } }>(
+          "select public.aq_begin_command($1,$2,$3,$4) result", [farm, conversation, id, revision],
+        );
+        return rows[0].result;
+      }
+      async function finish(farm: string, conversation: string, id: string, revision: number, snapshot?: string) {
+        const { rows } = await db.query<{ ok: boolean }>(
+          "select public.aq_end_command($1,$2,$3,$4,15,$5) ok", [farm, conversation, id, revision, snapshot ?? null],
+        );
+        return rows[0].ok;
+      }
+      await asUser(userA);
+      const ownFarm = await farmId();
+      const conversation = randomUUID();
+      const initialId = randomUUID();
+      assert.deepEqual(await begin(ownFarm, conversation, initialId, 0), { state: "accepted", snapshot: null });
+      assert.equal((await begin(ownFarm, conversation, randomUUID(), 0)).state, "busy");
+      assert.equal(await finish(ownFarm, conversation, randomUUID(), 0, "invalid lease"), false);
+      assert.equal(await finish(ownFarm, conversation, initialId, 0, "signed-draft-fixture"), true);
+      assert.equal(await finish(ownFarm, conversation, initialId, 0, "repeated"), false);
+      assert.deepEqual(await begin(ownFarm, conversation, initialId, 0), { state: "stale", snapshot: "signed-draft-fixture" });
+      assert.equal((await begin(ownFarm, conversation, initialId, 1)).state, "duplicate");
+      const interrupted = randomUUID();
+      assert.equal((await begin(ownFarm, conversation, interrupted, 1)).state, "accepted");
+      assert.equal(await finish(ownFarm, conversation, interrupted, 1), true);
+      const retry = randomUUID();
+      assert.deepEqual(await begin(ownFarm, conversation, retry, 1), { state: "accepted", snapshot: "signed-draft-fixture" });
+      assert.equal(await finish(ownFarm, conversation, retry, 1), true);
+      for (let index = 0; index < 9; index++) {
+        const key = randomUUID();
+        assert.equal((await begin(ownFarm, conversation, key, 1)).state, "accepted");
+        assert.equal(await finish(ownFarm, conversation, key, 1), true);
+      }
+      const limited = await begin(ownFarm, conversation, randomUUID(), 1);
+      assert.equal(limited.state, "limited");
+      assert.ok(limited.retryAfter && limited.retryAfter <= 60);
+      await assert.rejects(db.query("select * from aquavoice_private.command_conversations"), { code: "42501" });
+      await db.exec("reset role");
+      await db.query("update aquavoice_private.command_conversations set expires_at = now() - interval '1 second' where conversation_id = $1", [conversation]);
+      await asUser(userA);
+      assert.equal((await begin(ownFarm, conversation, randomUUID(), 1)).state, "expired");
+      await asUser(userB);
+      await assert.rejects(begin(ownFarm, conversation, randomUUID(), 1), { code: "42501" });
+      const otherFarm = await farmId();
+      assert.equal((await begin(otherFarm, conversation, randomUUID(), 1)).state, "expired");
+      assert.deepEqual(await begin(otherFarm, conversation, initialId, 0), { state: "accepted", snapshot: null });
+      assert.equal(await count("activities"), 0);
+      await asUser(null);
+      await assert.rejects(begin(ownFarm, conversation, randomUUID(), 0), { code: "42501" });
     });
 
     await t.test("failed detail insertion is atomic and a corrected retry can use the same key", async () => {

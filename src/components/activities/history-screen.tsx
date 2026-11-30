@@ -21,14 +21,16 @@ import { activitySummary } from "@/lib/farm/presentation";
 import { useFarmRepository, useFarmStore } from "@/lib/farm/store";
 import type { Activity } from "@/types/farm";
 
-export function HistoryScreen() {
+export function HistoryScreen({ activityId }: { activityId?: string } = {}) {
   const { t, language, mode, farmHref } = useAppCopy();
   const { data, workspace, requestPending } = useFarmStore();
   const repo = useFarmRepository();
   const copy = authCopy[language];
   const today = useFarmDay();
   const [filter, setFilter] = useState<ActivityFilter & { query: string }>({ query: "" });
-  const [dialog, setDialog] = useState<{ kind: "details" | "edit" | "delete"; id: string } | null>(null);
+  const [dialog, setDialog] = useState<{ kind: "details" | "edit" | "delete"; id: string } | null>(
+    () => activityId ? { kind: "details", id: activityId } : null,
+  );
   const [notice, setNotice] = useState<"updated" | "removed" | "created" | null>(null);
   const [adding, setAdding] = useState(false);
   const [deleteFailed, setDeleteFailed] = useState(false);
@@ -77,7 +79,7 @@ export function HistoryScreen() {
         <ManualActivity ponds={ponds} today={today} onCancel={() => setAdding(false)} onSaved={() => { setNotice("created"); setAdding(false); }} />
       </Dialog>}
       {selected && dialog?.kind === "details" && <Dialog title={t.activity.details} onClose={closeDialog}>
-        <ActivityCard entry={selected} ponds={ponds} />
+        <ActivityCard entry={selected} ponds={ponds} showDetails />
         {selected.type !== "note" && selected.notes && <p className="mt-3 break-words text-muted">{selected.notes}</p>}
         <div className="mt-4 flex flex-wrap justify-end gap-2">
           <Button variant="secondary" onClick={() => setDialog({ kind: "edit", id: selected.id })}>{t.activity.edit}</Button>

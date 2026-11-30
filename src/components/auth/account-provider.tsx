@@ -4,9 +4,10 @@ import { useRouter } from "next/navigation";
 import { useRef, useState, type ReactNode } from "react";
 
 import { executeFarmCommand, readFarmAccount } from "@/app/account/actions";
-import { initialData } from "@/lib/farm/data";
+import { initialData, removeActivity, replaceWorkspace, saveActivity } from "@/lib/farm/data";
 import type { FarmCommand, FarmRepository, RepositoryResult } from "@/lib/farm/repository";
 import { DocumentLanguage, FarmAccountContext, type FarmSnapshot } from "@/lib/farm/store";
+import type { Activity } from "@/types/farm";
 
 function basicSnapshot(result: RepositoryResult): FarmSnapshot {
   if (!result.ok) return { data: initialData, ready: true, issue: result.reason };
@@ -67,9 +68,19 @@ export function AccountProvider({ initial, children }: { initial: RepositoryResu
     deleteActivity: (id) => execute({ kind: "delete", id }),
   };
   const reload = async () => { await request(readFarmAccount, true); };
+  function syncActivity(change: Activity | string) {
+    setState((previous) => {
+      const workspace = previous.data.personal;
+      if (!workspace) return previous;
+      const updated = typeof change === "string" ? removeActivity(workspace, change)
+        : saveActivity(workspace, change, workspace.activities.some(({ id }) => id === change.id) ? "edit" : "add");
+      return { ...previous, data: replaceWorkspace(previous.data, "personal", updated) };
+    });
+    void request(readFarmAccount);
+  }
 
   return (
-    <FarmAccountContext.Provider value={{ state, repository, requestPending, reload, readFailed }}>
+    <FarmAccountContext.Provider value={{ state, repository, requestPending, reload, readFailed, syncActivity }}>
       <DocumentLanguage />
       {children}
     </FarmAccountContext.Provider>

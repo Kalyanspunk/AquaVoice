@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, Mic, User, X } from "lucide-react";
+import { Check, Mic, Play, User, X } from "lucide-react";
 import type { ReactNode, Ref } from "react";
 
 import { ActivityCard } from "@/components/activities/activity-card";
@@ -22,14 +22,14 @@ export function VoiceWaveform({ active }: { active: boolean }) {
   );
 }
 
-export function VoiceMicrophone({ listening, disabled, onClick }: { listening: boolean; disabled: boolean; onClick: () => void }) {
+export function DemoPlayButton({ playing, disabled, onClick }: { playing: boolean; disabled: boolean; onClick: () => void }) {
   const { t } = useAppCopy();
-  const Icon = listening ? X : Mic;
+  const Icon = playing ? X : Play;
   return (
-    <button type="button" className="grid size-22 place-items-center rounded-full border-4 border-white bg-primary text-white ring-2 ring-primary focus-visible:outline-3 focus-visible:outline-offset-4 focus-visible:outline-primary-dark disabled:opacity-60"
-      aria-label={listening ? t.voice.listeningMic : t.voice.mic} disabled={disabled} onClick={onClick}>
-      <Icon aria-hidden="true" className="size-8" />
-    </button>
+    <Button type="button" size="lg" disabled={disabled} onClick={onClick}>
+      <Icon aria-hidden="true" className="size-5" />
+      {playing ? t.voice.cancelSample : t.voice.playSample}
+    </Button>
   );
 }
 

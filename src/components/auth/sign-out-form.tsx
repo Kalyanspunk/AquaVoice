@@ -5,6 +5,7 @@ import { signOut } from "@/app/auth/actions";
 import { Button } from "@/components/ui/button";
 import { authCopy } from "@/data/auth-copy";
 import { useAppCopy } from "@/hooks/use-app-copy";
+import { voiceRecoveryKey } from "@/lib/commands/contracts";
 
 function SignOutButton() {
   const { language } = useAppCopy();
@@ -14,5 +15,7 @@ function SignOutButton() {
 }
 
 export function SignOutForm() {
-  return <form action={signOut}><SignOutButton /></form>;
+  return <form action={signOut} onSubmit={() => {
+    try { sessionStorage.removeItem(voiceRecoveryKey); } catch { /* Browser storage may be unavailable. */ }
+  }}><SignOutButton /></form>;
 }

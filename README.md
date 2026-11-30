@@ -2,7 +2,7 @@
 
 **Speak. Record. Manage Your Farm.**
 
-AquaVoice is a mobile-first, voice-first farm management PWA for shrimp farmers in India, initially focused on Telugu-speaking farmers in Andhra Pradesh. Phase 3 adds Supabase Auth and an authenticated workspace for farm setup, ponds, activity records and reports. **Explore Demo** still opens Sri Lakshmi Aqua Farm in the browser and supports built-in sample transcripts in English and Telugu.
+AquaVoice is a mobile-first, voice-first farm management PWA for shrimp farmers in India, initially focused on Telugu-speaking farmers in Andhra Pradesh. Signed-in farmers can manage ponds and use **Speak** to record, review, and save farm activities in Telugu, English, or mixed speech. **Explore Demo** opens Sri Lakshmi Aqua Farm in the browser with built-in sample commands.
 
 ## Requirements
 
@@ -54,6 +54,8 @@ Use a disposable Supabase project or the [Supabase CLI](https://supabase.com/doc
 
 The versioned migrations are additive and expect the AquaVoice table names to be free. Inspect the target schema and migration history before applying them. Use a staging project first. If the schema already contains overlapping objects, reconcile and review the baseline before proceeding.
 
+If sign-in works and AquaVoice shows a database setup message, check that the Supabase project in `.env.local` has the farm schema, repository functions and transcription quota migrations applied. An email account alone is enough to sign in. The farm screens and microphone require those database objects.
+
 ```bash
 npx supabase login
 npx supabase link --project-ref <project-ref>
@@ -90,6 +92,39 @@ Verify delivery and account isolation with dedicated test accounts after applyin
 
 Use local Mailpit for confirmation and reset tests, or configure custom SMTP to send mail to external test accounts. Supabase’s default hosted mail service is limited to project team addresses. See [Supabase Auth testing](https://supabase.com/docs/guides/auth/testing-auth-flows).
 
+## Microphone and transcription setup
+
+1. Apply the reviewed Supabase migrations, including `20261129090200_transcription_limits.sql`.
+2. Set `OPENAI_API_KEY` in the ignored `.env.local` file or in deployment secrets. Set `SPEECH_PROVIDER=openai` and optionally `OPENAI_TRANSCRIPTION_MODEL`. The default is `gpt-4o-mini-transcribe`. OpenAI lists a February 26, 2027 shutdown for that model. Set `OPENAI_TRANSCRIPTION_MODEL=gpt-transcribe` to use its successor. [OpenAI transcription guide](https://developers.openai.com/api/docs/guides/speech-to-text)
+3. Restart the app after changing environment variables. Open it on HTTPS or localhost, sign in, complete farm setup and choose **Speak**. Use an HTTPS origin when opening it on a phone. A plain HTTP LAN address typically cannot access the microphone.
+4. Choose **Automatic** for mixed Telugu and English, or select **Telugu** or **English**. Start and stop recording, then choose **Transcribe recording** to send it to OpenAI. Review the original transcript, optionally edit a copy, or record again. Save farm activities through **History → Add activity**.
+
+Recordings stop automatically after 60 seconds and are capped at 4 MiB. Supported browsers can record WebM/Opus or MP4 audio. The authenticated endpoint allows up to five requests per rolling minute and 24 per rolling day per farmer, with a request ID that prevents duplicate paid calls within the window. Retries reuse the same in-memory recording and ID. If the server already reserved that ID, the app may require a new recording.
+
+AquaVoice keeps audio and transcript review in memory and clears them when the session ends. Audio is sent to OpenAI only after the farmer selects **Transcribe recording**. Review the provider’s applicable data controls for your account. See [the voice test matrix](docs/VOICE_TESTING.md) for device and language verification.
+
+## Command understanding
+
+Apply the reviewed `20261129090300_command_conversations.sql` migration to your environment. The command engine reuses the server-side `OPENAI_API_KEY`. The default settings are `AI_COMMAND_PROVIDER=openai`, `OPENAI_COMMAND_MODEL=gpt-4.1-mini` and `AI_COMMAND_TTL_MINUTES=15`. The draft lifetime can be set between 5 and 30 minutes. Restart the app after changing environment variables. [OpenAI model documentation](https://developers.openai.com/api/docs/models/gpt-4.1-mini)
+
+In a signed-in farm, record a sentence and choose **Transcribe recording**. AquaVoice shows the transcript and sends it to command understanding. Answer a clarification or correct a field with another recording. Review the draft, then say “yes” in another recording or choose **Confirm draft** to save its current revision. Prepared farm questions show their scope and dates. Answers are planned for Phase 7.
+
+Command requests have a separate per-account limit of 12 per minute and 100 per day. The app keeps pending draft fields temporarily and uses request IDs and revisions for safe retries. AquaVoice sends the current transcript, allowed pond names and minimal pending context to OpenAI. See the [command evaluation matrix](docs/AI_COMMAND_TESTING.md) for live and automated coverage.
+
+## Enable voice saving
+
+Use the linked Supabase environment for the existing account database. Preview the migration, apply `20261130090000_voice_execution.sql`, and generate a signing secret in the ignored `.env.local` file.
+
+```powershell
+npx.cmd supabase db push --remote --dry-run
+npx.cmd supabase db push --remote
+npm.cmd run db:voice-key
+```
+
+In the same Supabase project's **Vault**, create a secret named `aquavoice_execution_secret` with the value of `AQUAVOICE_EXECUTION_SECRET` from `.env.local`. Use that same value in the server environment for this project. Restart the app after configuring it. For an isolated PostgreSQL environment without Vault, an administrator supplies the same value in the private `aquavoice_private.voice_execution_key` table. Enabling or rotating the signing secret expires older pending drafts. [Supabase Vault](https://supabase.com/docs/guides/database/vault)
+
+After confirmation, the database writes the activity and its details together and returns the stored record. The dashboard, pond pages, History, and Reports use that ledger. **View activity** opens the exact saved entry. **Undo** requires confirmation and is available for five minutes on the latest unchanged voice entry. If a connection fails during saving, AquaVoice checks the command's result before offering a retry. A browser reload checks the latest command from the same tab. Use [the voice execution test guide](docs/VOICE_EXECUTION_TESTING.md) for hosted verification with isolated accounts.
+
 ## Current routes
 
 - `/` — bilingual AquaVoice welcome screen
@@ -99,6 +134,11 @@ Use local Mailpit for confirmation and reset tests, or configure custom SMTP to 
 - `/onboarding` — optional browser-local practice farm setup
 - `/dashboard` — current farm totals, ponds and recent activity
 - `/assistant` — labeled voice demo with clarification, review, confirmation and retry
+- `POST /api/transcribe` — authenticated multipart audio upload for transcript review
+- `POST /api/commands` — authenticated structured command and draft confirmation
+- `POST /api/commands/execute` — save the current confirmed voice draft
+- `POST /api/commands/status` — check a draft or recover the verified saved activity
+- `POST /api/commands/undo` — reverse the latest eligible voice activity after separate confirmation
 - `/ponds` and `/ponds/[id]` — add and edit ponds, see readings, history and trends
 - `/activities` — search, filter and correct local records
 - `/reports` — date- and pond-filtered summaries and charts with text tables

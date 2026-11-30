@@ -38,6 +38,8 @@ const activityBase = z.object({
   pondId: id.nullable(),
   date: z.iso.date(),
   createdAt: z.iso.datetime(),
+  occurredAt: z.iso.datetime().optional(),
+  timeSpecified: z.boolean().optional(),
   notes: z.string().trim().max(500),
   cropCycleId: z.uuid().optional(),
   source: z.enum(["manual", "voice"]).optional(),

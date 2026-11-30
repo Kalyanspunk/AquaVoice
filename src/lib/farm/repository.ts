@@ -26,7 +26,7 @@ export const farmCommandSchema = z.discriminatedUnion("kind", [
 
 export type FarmCommand = z.infer<typeof farmCommandSchema>;
 export type ActivityCommand = Extract<FarmCommand, { kind: "create" }>;
-export type RepositoryError = "session" | "unavailable" | "invalid" | "conflict" | "refresh";
+export type RepositoryError = "session" | "unavailable" | "configuration" | "invalid" | "conflict" | "refresh";
 export type RepositoryResult =
   | { ok: true; data: WorkspaceResult }
   | { ok: false; reason: RepositoryError };

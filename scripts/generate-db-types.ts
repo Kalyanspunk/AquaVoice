@@ -4,9 +4,9 @@ import { migrateTestDatabase } from "../tests/postgres";
 
 type Column = {
   table_name: string; column_name: string; data_type: string; udt_name: string;
-  is_nullable: string; column_default: string | null; is_generated: string;
+  is_nullable: string; column_default: string | null; is_generated: string; table_type: string;
 };
-type Routine = { name: string; result: string; names: string[] | null; types: string[] };
+type Routine = { name: string; result: string; names: string[] | null; types: string[]; default_count: number };
 type Enum = { name: string; values: string[] };
 type Relationship = {
   table_name: string; constraint_name: string; columns: string[];
@@ -24,8 +24,9 @@ async function main() {
   const db = await migrateTestDatabase();
   try {
     const { rows: columns } = await db.query<Column>(`
-      select table_name, column_name, data_type, udt_name, is_nullable, column_default, is_generated
-      from information_schema.columns where table_schema = 'public' order by table_name, ordinal_position
+      select c.table_name, c.column_name, c.data_type, c.udt_name, c.is_nullable, c.column_default, c.is_generated, t.table_type
+      from information_schema.columns c join information_schema.tables t using (table_schema, table_name)
+      where c.table_schema = 'public' order by c.table_name, c.ordinal_position
     `);
     const { rows: enums } = await db.query<Enum>(`
       select t.typname name, array_agg(e.enumlabel::text order by e.enumsortorder) values
@@ -33,7 +34,7 @@ async function main() {
       where n.nspname='public' group by t.typname order by t.typname
     `);
     const { rows: routines } = await db.query<Routine>(`
-      select p.proname name, format_type(p.prorettype, null) result, p.proargnames names,
+      select p.proname name, format_type(p.prorettype, null) result, p.proargnames names, p.pronargdefaults::int default_count,
         array(select format_type(a, null) from unnest(p.proargtypes) a) types
       from pg_proc p join pg_namespace n on n.oid=p.pronamespace
       where n.nspname='public' and p.proname like 'aq_%' order by p.proname
@@ -49,11 +50,15 @@ async function main() {
         join pg_namespace n on n.oid=t.relnamespace join pg_namespace rn on rn.oid=rt.relnamespace
       where n.nspname='public' and rn.nspname='public' and c.contype='f' order by t.relname,c.conname
     `);
-    const tableNames = [...new Set(columns.map(({ table_name }) => table_name))];
-    const tables = tableNames.map((table) => {
-      const type = (column: Column) => (column.data_type === "USER-DEFINED"
-        ? `Database["public"]["Enums"]["${column.udt_name}"]` : scalar(column.data_type)) +
-        (column.is_nullable === "YES" ? " | null" : "");
+    const type = (column: Column) => (column.data_type === "USER-DEFINED"
+      ? `Database["public"]["Enums"]["${column.udt_name}"]` : scalar(column.data_type)) +
+      (column.is_nullable === "YES" ? " | null" : "");
+    const namesByType = (relation: string) => [...new Set(columns.filter(({ table_type }) => table_type === relation).map(({ table_name }) => table_name))];
+    const views = namesByType("VIEW").map((view) => {
+      const fields = columns.filter(({ table_name }) => table_name === view).map((field) => `          ${field.column_name}: ${type(field)};`);
+      return `      ${view}: {\n        Row: {\n${fields.join("\n")}\n        };\n        Relationships: [];\n      };`;
+    });
+    const tables = namesByType("BASE TABLE").map((table) => {
       const fields = columns.filter(({ table_name }) => table_name === table);
       const block = (mode: "Row" | "Insert" | "Update") => {
         const members = fields.filter((field) => mode === "Row" || field.is_generated !== "ALWAYS").map((field) => {
@@ -66,8 +71,8 @@ async function main() {
         `          { foreignKeyName: ${JSON.stringify(key.constraint_name)}; columns: ${JSON.stringify(key.columns)}; isOneToOne: ${key.unique}; referencedRelation: ${JSON.stringify(key.reference_table)}; referencedColumns: ${JSON.stringify(key.reference_columns)} },`);
       return `      ${table}: {\n${["Row", "Insert", "Update"].map((mode) => block(mode as Parameters<typeof block>[0])).join("\n")}\n        Relationships: [${relationships.length ? `\n${relationships.join("\n")}\n        ` : ""}];\n      };`;
     });
-    const functions = routines.map(({ name, names, types, result }) => {
-      const args = names?.map((arg, index) => `${arg}: ${scalar(types[index])}`).join("; ");
+    const functions = routines.map(({ name, names, types, result, default_count }) => {
+      const args = names?.map((arg, index) => `${arg}${index >= types.length - default_count ? "?" : ""}: ${scalar(types[index])}`).join("; ");
       return `      ${name}: { Args: ${args ? `{ ${args} }` : "Record<PropertyKey, never>"}; Returns: ${scalar(result)} };`;
     });
     const output = `// Generated from the AquaVoice migrations with npm run db:types.
@@ -78,7 +83,7 @@ export type Database = {
     Tables: {
 ${tables.join("\n")}
     };
-    Views: Record<never, never>;
+    Views: ${views.length ? `{\n${views.join("\n")}\n    }` : "Record<never, never>"};
     Functions: {
 ${functions.join("\n")}
     };

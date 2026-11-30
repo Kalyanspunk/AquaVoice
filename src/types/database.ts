@@ -18,6 +18,8 @@ export type Database = {
           idempotency_key: string;
           created_at: string;
           updated_at: string;
+          activity_version: number;
+          time_specified: boolean;
         };
         Insert: {
           id?: string;
@@ -32,6 +34,8 @@ export type Database = {
           idempotency_key: string;
           created_at?: string;
           updated_at?: string;
+          activity_version?: number;
+          time_specified?: boolean;
         };
         Update: {
           id?: string;
@@ -46,6 +50,8 @@ export type Database = {
           idempotency_key?: string;
           created_at?: string;
           updated_at?: string;
+          activity_version?: number;
+          time_specified?: boolean;
         };
         Relationships: [
           { foreignKeyName: "activities_farm_id_created_by_fkey"; columns: ["farm_id","created_by"]; isOneToOne: false; referencedRelation: "farms"; referencedColumns: ["id","owner_id"] },
@@ -401,14 +407,29 @@ export type Database = {
         ];
       };
     };
-    Views: Record<never, never>;
+    Views: {
+      aq_activity_records: {
+        Row: {
+          id: string | null;
+          farm_id: string | null;
+          occurred_at: string | null;
+          created_at: string | null;
+          payload: Json | null;
+        };
+        Relationships: [];
+      };
+    };
     Functions: {
+      aq_begin_command: { Args: { p_farm: string; p_conversation: string; p_request: string; p_revision: number }; Returns: Json };
+      aq_claim_transcription: { Args: { p_request_id: string }; Returns: Json };
       aq_delete_activity: { Args: { p_id: string }; Returns: boolean };
+      aq_end_command: { Args: { p_farm: string; p_conversation: string; p_request: string; p_revision: number; p_ttl: number; p_snapshot?: string }; Returns: boolean };
       aq_onboard: { Args: { p: Json; p_language: string }; Returns: string };
       aq_save_crop: { Args: { p_pond: string; p: Json }; Returns: string };
       aq_save_draft: { Args: { p: Json }; Returns: boolean };
       aq_save_pond: { Args: { p: Json }; Returns: string };
       aq_save_profile: { Args: { p: Json }; Returns: boolean };
+      aq_voice_execution: { Args: { p_conversation: string; p_command: string; p_revision: number; p_request: string; p_operation: string }; Returns: Json };
       aq_workspace: { Args: Record<PropertyKey, never>; Returns: Json };
       aq_write_activity: { Args: { p: Json; p_mode: string; p_source: string; p_key: string }; Returns: string };
     };

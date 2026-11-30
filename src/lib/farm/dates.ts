@@ -24,6 +24,12 @@ export function dateLabel(date: string, lang: WelcomeLanguage, style: "full" | "
   }).format(new Date(date));
 }
 
+export function farmTimeLabel(timestamp: string, lang: WelcomeLanguage) {
+  return new Intl.DateTimeFormat(lang === "te" ? "te-IN" : "en-IN", {
+    timeZone: FARM_TIME_ZONE, hour: "numeric", minute: "2-digit",
+  }).format(new Date(timestamp));
+}
+
 export function shortDayLabel(date: string, lang: WelcomeLanguage) {
   return new Intl.DateTimeFormat(lang === "te" ? "te-IN" : "en-IN", {
     timeZone: "UTC", day: "numeric", month: "short",

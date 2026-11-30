@@ -14,6 +14,7 @@ export async function readFarmAccount(): Promise<RepositoryResult> {
 export async function executeFarmCommand(input: unknown): Promise<RepositoryResult> {
   const command = farmCommandSchema.safeParse(input);
   if (!command.success) return { ok: false, reason: "invalid" };
+  if (command.data.kind === "create" && command.data.source !== "manual") return { ok: false, reason: "invalid" };
   const client = await createSupabaseServerClient();
   if (!client) return { ok: false, reason: "session" };
   try {

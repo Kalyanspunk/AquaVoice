@@ -82,7 +82,8 @@ export function OnboardingScreen() {
         <Button variant="ghost" size="sm" asChild><Link href="/">{t.common.welcome}</Link></Button>
       </header>
       <PageHeader title={t.onboarding.heading} />
-      {issue && <ErrorState>{mode === "account" ? (readFailed ? authCopy[language].loadError : issue === "refresh" ? authCopy[language].refresh : authCopy[language].actionError) :
+      {issue && <ErrorState>{mode === "account" ? (issue === "configuration" ? authCopy[language].databaseSetup :
+        readFailed ? authCopy[language].loadError : issue === "refresh" ? authCopy[language].refresh : authCopy[language].actionError) :
         issue === "invalid" ? t.common.badStorage : t.common.noStorage}</ErrorState>}
       {readFailed ? <Button disabled={requestPending} onClick={() => void reload?.()}>{t.common.retry}</Button> :
         !ready ? <p role="status">{t.common.loading}</p> : data.personal ? (

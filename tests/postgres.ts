@@ -1,8 +1,9 @@
 import { readFile, readdir } from "node:fs/promises";
 import { PGlite } from "@electric-sql/pglite";
+import { pgcrypto } from "@electric-sql/pglite/contrib/pgcrypto";
 
 export async function migrateTestDatabase() {
-  const db = new PGlite();
+  const db = new PGlite({ extensions: { pgcrypto } });
   try {
     // Supplies the platform objects the migrations use, in a disposable PostgreSQL instance.
     await db.exec(`

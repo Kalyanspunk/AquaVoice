@@ -13,8 +13,9 @@ import { waterUnit } from "@/lib/farm/presentation";
 import { useFarmStore } from "@/lib/farm/store";
 import type { Activity, Pond } from "@/types/farm";
 
-export function ActivityEditor({ activity, ponds, today, onSave, onCancel, isNew = false }: {
+export function ActivityEditor({ activity, ponds, today, onSave, onCancel, isNew = false, submitLabel }: {
   activity: Activity; ponds: Pond[]; today: string; onSave: (activity: Activity) => boolean | Promise<boolean>; onCancel: () => void; isNew?: boolean;
+  submitLabel?: string;
 }) {
   const { t, language, mode } = useAppCopy();
   const { requestPending } = useFarmStore();
@@ -104,7 +105,7 @@ export function ActivityEditor({ activity, ponds, today, onSave, onCancel, isNew
       {error && error !== "pond" && <ErrorState>{failureMessage[error]}</ErrorState>}
       <div className="flex flex-wrap justify-end gap-2">
         <Button type="button" variant="secondary" onClick={onCancel} disabled={requestPending}>{t.common.cancel}</Button>
-        <Button type="submit" disabled={requestPending} aria-busy={requestPending}>{t.common.save}</Button>
+        <Button type="submit" disabled={requestPending} aria-busy={requestPending}>{submitLabel ?? t.common.save}</Button>
       </div>
     </form>
   );

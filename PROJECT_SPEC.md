@@ -41,7 +41,7 @@ The first market is Telugu-speaking shrimp farmers in Andhra Pradesh. The produc
 - **Rendering:** Server Components by default; Client Components only for browser state and interactive controls.
 - **Validation:** Zod schemas at every input boundary, including browser input, server actions, integration responses, and AI-generated structures.
 - **Data and identity:** Supabase Auth and PostgreSQL with row-level security, ownership fields, and a browser-only demo workspace.
-- **Voice and AI (later phase):** server-only adapters under `src/lib/speech` and `src/lib/ai`; provider secrets never enter client bundles.
+- **Voice and AI:** server-only speech and command providers under `src/lib/speech` and `src/lib/ai`. Provider secrets stay on the server.
 - **Domain organization:** route entry points in `src/app`; reusable UI in `src/components`; provider and validation boundaries in `src/lib`; shared types, configuration, and static data in their dedicated directories.
 - **Deployment:** Vercel-compatible builds with environment-specific secret configuration.
 - **PWA:** installable manifest and icons in Phase 1; offline behavior only after an explicit, tested caching design.
@@ -64,21 +64,21 @@ The prototype validates versioned, browser-local snapshots with Zod. Personal se
 
 Phase 3 implements email and password authentication, protected account screens, resumable onboarding, farm and pond persistence, and manual activity CRUD through authenticated server actions. Demo Mode and account data use separate repositories. The PostgreSQL migrations enforce ownership, relationships, atomic activity writes and idempotency. Hosted acceptance requires migration review and verification with dedicated accounts.
 
-### Phase 4 — Activity records
+### Phase 4 — Microphone and transcription
 
-Expand record lifecycle workflows and introduce real voice recognition and transcript review for pond activities. Continue to require explicit confirmation for material writes.
+Record up to 60 seconds of audio with browser microphone controls and a live audio level. Let signed-in farmers send audio for Telugu, English or mixed-language transcription and review, edit or repeat the result. Support manual activity writes through the existing workflow and sample commands through Demo Mode.
 
-### Phase 5 — Speech pipeline
+### Phase 5 — Command processing and activity confirmation
 
-Expand the speech pipeline with Telugu/English handling, spoken replies, and latency and transcription quality evaluation.
+Extract seven activity types and nine farm question types from transcripts. Validate pond identities, dates, numbers and units. Keep a pending draft across spoken clarification and correction turns and require separate confirmation of the current revision. Confirmation prepares a validated draft for execution in Phase 6. Questions are prepared for Phase 7.
 
-### Phase 6 — AI command and question handling
+### Phase 6 — Execute confirmed activity commands
 
-Introduce server-side structured command parsing, clarification flows, grounded farm-record questions, schema validation, confidence handling, prompt-injection defenses, and comprehensive evaluation cases.
+Execute the current signed and explicitly confirmed command revision through the existing PostgreSQL activity transaction. Preserve dates, optional local times, voice source and supported detail fields. Read back the stored result, refresh the existing ledger views, and offer audited Undo for the latest unchanged entry within five minutes. Recover verified results after interrupted requests.
 
-### Phase 7 — Reports and operational readiness
+### Phase 7 — Farm questions, spoken replies and reports
 
-Build useful summaries and exports without overstating predictive capabilities. Add observability, support workflows, performance budgets, accessibility remediation, and carefully scoped connectivity resilience.
+Execute validated farm queries against the farmer’s records and add spoken replies. Build summaries and exports, observability, accessibility remediation and carefully scoped connectivity resilience.
 
 ### Phase 8 — Security hardening and pilot launch
 
@@ -114,4 +114,4 @@ Complete threat modeling, penetration testing, privacy review, load testing, mul
 
 ## Current phase boundary
 
-Phase 3 code and migrations are implemented. The hosted project must pass migration and Auth acceptance with dedicated accounts before Phase 4 rollout. The account assistant announces the planned voice integration. Demo conversations continue to use built-in examples. Live speech, spoken replies and AI command parsing are outside this phase.
+Phase 6 connects authenticated voice confirmation to the real farm ledger. Spoken clarification, correction and cancellation happen before a write. Successful saves appear across the account screens. Existing manual activity writes and the local demo remain available. The hosted rollout requires the voice execution migration, the matching execution signing secret and verification with dedicated accounts. Phase 7 adds answers grounded in the farm ledger and spoken replies.

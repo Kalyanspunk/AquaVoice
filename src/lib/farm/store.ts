@@ -7,7 +7,7 @@ import { createDemoFarm } from "@/data/demo-farm";
 import { activateDemo, initialData, removeActivity, replaceWorkspace, saveActivity, savePond } from "@/lib/farm/data";
 import type { FarmRepository, OnboardingDraft, RepositoryError } from "@/lib/farm/repository";
 import { localDataSchema, preferencesSchema, workspaceSchema } from "@/lib/farm/schemas";
-import type { ApplicationPreferences, LocalData, Workspace, WorkspaceKind } from "@/types/farm";
+import type { Activity, ApplicationPreferences, LocalData, Workspace, WorkspaceKind } from "@/types/farm";
 
 export const STORAGE_KEY = "aquavoice-data:v1";
 const LEGACY_LANGUAGE_KEY = "aquavoice-language";
@@ -21,6 +21,7 @@ export type FarmSnapshot = {
 
 export const FarmAccountContext = createContext<{
   state: FarmSnapshot; repository: FarmRepository; reload: () => Promise<void>; requestPending: boolean; readFailed: boolean;
+  syncActivity: (change: Activity | string) => void;
 } | null>(null);
 
 const serverSnapshot: FarmSnapshot = { data: initialData, ready: false, issue: null };
@@ -83,7 +84,7 @@ export function useFarmStore() {
   const state = account?.state ?? local;
   return {
     ...state, workspace: state.data.active ? state.data[state.data.active] : null,
-    mode: account ? "account" as const : "local" as const, reload: account?.reload,
+    mode: account ? "account" as const : "local" as const, reload: account?.reload, syncActivity: account?.syncActivity,
     requestPending: account?.requestPending ?? false, readFailed: account?.readFailed ?? false,
   };
 }

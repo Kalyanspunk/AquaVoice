@@ -9,9 +9,12 @@ import { ExploreDemoButton } from "@/components/layout/farm-shell";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { EmptyState, ErrorState, PageHeader, Panel, SectionHeading } from "@/components/ui/screen";
-import { ConversationMessage, RecordConfirmation, VoiceMicrophone, VoiceWaveform } from "@/components/voice/voice-parts";
+import { ConversationMessage, RecordConfirmation, DemoPlayButton, VoiceWaveform } from "@/components/voice/voice-parts";
 import { pondName } from "@/data/app-copy";
 import { authCopy } from "@/data/auth-copy";
+import { speechCopy } from "@/data/speech-copy";
+import { VoiceErrorState } from "@/components/voice/recording-parts";
+import { VoiceRecorder } from "@/components/voice/voice-recorder";
 import { useAppCopy } from "@/hooks/use-app-copy";
 import { useFarmDay } from "@/hooks/use-farm-day";
 import { dashboardMetrics, newId } from "@/lib/farm/data";
@@ -150,9 +153,9 @@ function VoiceDemo({ workspace, style, pondId }: {
       <div className="grid min-w-0 gap-4">
         <Panel className="grid justify-items-center gap-3 bg-white pt-6 text-center">
           {pondContext && <p className="text-sm font-semibold text-primary-dark">{t.voice.forPond(pondName(pondContext, language))}</p>}
-          <VoiceMicrophone listening={phase === "listening"} disabled={phase === "processing" || phase === "awaiting" || phase === "clarification"} onClick={() => {
+          <DemoPlayButton playing={phase === "listening"} disabled={phase === "processing" || phase === "awaiting" || phase === "clarification"} onClick={() => {
             if (phase === "listening") { clearPending(); setState({ status: "idle" }); }
-            else setState({ status: "listening" });
+            else start(samples[0].id);
           }} />
           <VoiceWaveform active={phase === "listening" || phase === "processing"} />
           <p ref={statusRef} tabIndex={-1} role="status" className="font-bold text-primary-dark focus-visible:outline-2 focus-visible:outline-primary" data-testid="voice-state">
@@ -220,17 +223,23 @@ function VoiceDemo({ workspace, style, pondId }: {
   );
 }
 
-export function AssistantScreen({ pondId }: { pondId?: string }) {
+export function AssistantScreen({ pondId, accountId, speechConfigured = false, commandEnabled = false }: {
+  pondId?: string; accountId?: string; speechConfigured?: boolean; commandEnabled?: boolean;
+}) {
   const { t, mode, language, farmHref } = useAppCopy();
   const { data, workspace } = useFarmStore();
   if (mode === "account") {
     const copy = authCopy[language];
     return <>
-      <PageHeader title={t.voice.title} />
-      <EmptyState icon={Mic} title={copy.accountAssistant} description={copy.accountAssistantHint} action={<>
-        {workspace && <Button asChild><Link href={farmHref("/activities")}>{copy.addActivity}</Link></Button>}
+      <PageHeader title={t.voice.title} description={speechConfigured ? speechCopy[language].heading : undefined} />
+      {!workspace ? <EmptyState description={speechCopy[language].setup} action={<Button asChild><Link href={farmHref("/onboarding")}>{t.common.setup}</Link></Button>} /> :
+        speechConfigured ? <VoiceRecorder commandEnabled={commandEnabled} accountId={accountId}
+          activePondId={workspace.ponds.find(({ id }) => id === pondId)?.id} /> :
+          <VoiceErrorState code="unconfigured" />}
+      <div className="flex flex-wrap gap-2">
+        {workspace && <Button asChild variant="ghost"><Link href={farmHref("/activities")}>{copy.addActivity}</Link></Button>}
         <ExploreDemoButton destination="/assistant" />
-      </>} />
+      </div>
     </>;
   }
   return (
@@ -239,6 +248,7 @@ export function AssistantScreen({ pondId }: { pondId?: string }) {
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-primary/20 bg-wash px-4 py-3 text-sm text-primary-dark">
         <span className="inline-flex items-center gap-1.5 font-extrabold"><Mic aria-hidden="true" className="size-4" />{t.common.demo}</span>
         {t.voice.demoNotice}
+        <Button asChild variant="ghost" size="sm"><Link href="/account/assistant">{t.voice.useMicrophone}</Link></Button>
       </div>
       {data.active === "demo" && workspace
         ? <VoiceDemo key={pondId ?? "farm"} {...{ workspace, pondId }} style={data.preferences.voiceStyle} />

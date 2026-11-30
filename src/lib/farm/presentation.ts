@@ -7,6 +7,10 @@ import type { WelcomeLanguage } from "@/types/localization";
 
 export type WaterKey = (typeof measurementKeys)[number];
 
+export function waterLabel(key: WaterKey, language: WelcomeLanguage) {
+  return key === "ammonia" ? authCopy[language].ammonia : appCopy[language].water[key];
+}
+
 export function waterUnit(key: WaterKey, language: WelcomeLanguage) {
   const { common } = appCopy[language];
   return { ph: "", oxygen: common.oxygenUnit, temperature: "°C", salinity: common.salinityUnit, ammonia: common.oxygenUnit }[key];
@@ -19,7 +23,7 @@ export function waterValue(key: WaterKey, value: number | undefined, language: W
 
 export function waterSummary(activity: WaterReading, language: WelcomeLanguage) {
   return measurementKeys.flatMap((key) =>
-    activity[key] === undefined ? [] : [`${key === "ammonia" ? authCopy[language].ammonia : appCopy[language].water[key]} ${waterValue(key, activity[key], language)}`],
+    activity[key] === undefined ? [] : [waterLabel(key, language) + " " + waterValue(key, activity[key], language)],
   ).join(" · ");
 }
 

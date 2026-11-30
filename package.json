@@ -8,9 +8,10 @@
     "start": "next start",
     "lint": "eslint . --max-warnings=0",
     "typecheck": "tsc --noEmit",
-    "test": "node --import tsx --test tests/farm.test.ts tests/repository.test.ts",
-    "test:db": "node --import tsx --test tests/database.test.ts",
+    "test": "node --import tsx --test tests/farm.test.ts tests/repository.test.ts tests/speech.test.ts tests/commands.test.ts tests/voice-execution.test.ts",
+    "test:db": "node --import tsx --test tests/database.test.ts tests/voice-execution.database.test.ts",
     "db:types": "node --import tsx scripts/generate-db-types.ts",
+    "db:voice-key": "node scripts/generate-voice-key.mjs",
     "test:e2e": "playwright test"
   },
   "dependencies": {
@@ -21,6 +22,7 @@
     "clsx": "2.1.1",
     "lucide-react": "1.82.0",
     "next": "16.4.6",
+    "openai": "7.65.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "react-is": "19.3.1",

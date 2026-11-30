@@ -62,10 +62,11 @@ export function FarmShell({ children }: { children: ReactNode }) {
         </header>
         <main id="farm-content" tabIndex={-1} className="farm-main mx-auto max-w-7xl min-w-0 space-y-5 px-4 pt-5 sm:space-y-6 sm:px-6 sm:pt-7 lg:px-8">
           {issue && <ErrorState>{mode === "local" ? (issue === "invalid" ? t.common.badStorage : t.common.noStorage) :
-            readFailed ? copy.loadError : issue === "conflict" ? copy.conflict : issue === "refresh" ? copy.refresh : copy.actionError}</ErrorState>}
+            issue === "configuration" ? copy.databaseSetup : readFailed ? copy.loadError :
+              issue === "conflict" ? copy.conflict : issue === "refresh" ? copy.refresh : copy.actionError}</ErrorState>}
           {mode === "account" && issue && reload && <div className="flex flex-wrap gap-2">
             <Button variant="secondary" disabled={requestPending} onClick={() => void reload()}>{t.common.retry}</Button>
-            {readFailed && <SignOutForm />}
+            {readFailed && <><ExploreDemoButton destination="/assistant" /><SignOutForm /></>}
           </div>}
           {!ready ? <p role="status" className="flex items-center gap-2 py-8 text-muted"><LoaderCircle aria-hidden="true" className="size-5 animate-spin motion-reduce:animate-none" />{t.common.loading}</p> :
             !readFailed && children}

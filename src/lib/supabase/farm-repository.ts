@@ -12,6 +12,7 @@ function json(input: object): Json {
 
 function errorReason(code: string): RepositoryError {
   if (code === "PGRST301" || code === "PGRST303") return "session";
+  if (["PGRST202", "PGRST205", "42P01", "42883"].includes(code)) return "configuration";
   if (code === "23505") return "conflict";
   if (code.startsWith("22") || code.startsWith("23") || code === "42501") return "invalid";
   return "unavailable";

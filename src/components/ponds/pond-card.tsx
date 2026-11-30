@@ -8,19 +8,22 @@ import { Panel } from "@/components/ui/screen";
 import { pondName } from "@/data/app-copy";
 import { useAppCopy } from "@/hooks/use-app-copy";
 import { activityTotals, filterActivities, latestWater } from "@/lib/farm/data";
-import { dateLabel, daysOfCulture, numberLabel } from "@/lib/farm/dates";
-import { waterValue } from "@/lib/farm/presentation";
+import { dateLabel, daysOfCulture, farmTimeLabel, numberLabel } from "@/lib/farm/dates";
+import { waterLabel, waterValue } from "@/lib/farm/presentation";
+import { measurementKeys } from "@/lib/farm/schemas";
 import type { Activity, Pond } from "@/types/farm";
 
 export function WaterMetrics({ activities, showDates = false }: { activities: Activity[]; showDates?: boolean }) {
-  const { t, language } = useAppCopy();
+  const { language, mode } = useAppCopy();
   return (
     <dl className="grid grid-cols-2 gap-2">
-      {latestWater(activities).map(({ key, value, date }) => (
+      {latestWater(activities, mode === "account" ? measurementKeys : undefined).map(({ key, value, date, occurredAt }) => (
         <div key={key} className="min-w-0 rounded-lg bg-background p-2.5">
-          <dt className="break-words text-sm text-muted">{t.water[key]}</dt>
+          <dt className="break-words text-sm text-muted">{waterLabel(key, language)}</dt>
           <dd className="break-words text-sm font-bold tabular-nums">{waterValue(key, value, language)}</dd>
-          {showDates && date && <dd className="text-xs text-muted"><time dateTime={date}>{dateLabel(date, language)}</time></dd>}
+          {showDates && date && <dd className="text-xs text-muted"><time dateTime={occurredAt ?? date}>
+            {dateLabel(date, language)}{occurredAt && " · " + farmTimeLabel(occurredAt, language)}
+          </time></dd>}
         </div>
       ))}
     </dl>

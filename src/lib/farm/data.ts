@@ -47,7 +47,8 @@ export function savePond(workspace: Workspace, input: Pond): Workspace {
 }
 
 export function sortedActivities(activities: Activity[]) {
-  return [...activities].sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt));
+  return [...activities].sort((a, b) => b.date.localeCompare(a.date) ||
+    (b.occurredAt ?? "").localeCompare(a.occurredAt ?? "") || b.createdAt.localeCompare(a.createdAt));
 }
 
 export type ActivityFilter = {
@@ -86,11 +87,11 @@ export function dashboardMetrics(workspace: Workspace, today: string) {
   };
 }
 
-export function latestWater(activities: Activity[]) {
+export function latestWater(activities: Activity[], keys: readonly (typeof waterKeys[number] | "ammonia")[] = waterKeys) {
   const readings = sortedActivities(activities).filter((entry) => entry.type === "water");
-  return waterKeys.map((key) => {
+  return keys.map((key) => {
     const latest = readings.find((entry) => entry[key] !== undefined);
-    return { key, value: latest?.[key], date: latest?.date };
+    return { key, value: latest?.[key], date: latest?.date, occurredAt: latest?.timeSpecified ? latest.occurredAt : undefined };
   });
 }
 
