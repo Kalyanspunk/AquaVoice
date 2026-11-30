@@ -12,7 +12,10 @@ const readyWithPreview = z.strictObject({
   ok: z.literal(true), state: z.literal("ready"), preview: activityPreviewSchema,
 });
 const databaseResponse = z.union([readyWithPreview, executionResponseSchema]);
-type ExecutionSession = { run(operation: ExecutionOperation, reference: ExecutionRequest, signal: AbortSignal): Promise<unknown> };
+type ExecutionSession = {
+  run(operation: ExecutionOperation, reference: ExecutionRequest, signal: AbortSignal): Promise<unknown>;
+  voiceTicket?(result: Extract<ExecutionResponse, { activity: unknown }>, signal: AbortSignal): Promise<string | undefined>;
+};
 const alerts: Record<ExecutionError, number> = {
   invalid: 400, authentication: 401, forbidden: 403, configuration: 503,
   expired: 409, stale: 409, unconfirmed: 409, invalid_activity: 422, busy: 409, rate_limited: 429,
@@ -61,6 +64,11 @@ export function createExecutionHandler(operation: ExecutionOperation, dependenci
           (candidate.preview.pond?.id ?? null) !== activity.pondId) return fail("invalid_activity");
       }
       const result = checked(await withinSignal(session.run(operation, parsed.data, signal), signal));
+      // Audio is optional. A synthesis lookup must never hide a committed save.
+      if (result.ok && "activity" in result && session.voiceTicket) {
+        const voiceTicket = await withinSignal(session.voiceTicket(result, signal), AbortSignal.timeout(1400)).catch(() => undefined);
+        return respond({ ...result, voiceTicket });
+      }
       return result.ok && result.state === "ready" ? respond({ ok: true, state: "ready" }) : respond(result);
     } catch (error) {
       return fail(deadline.aborted ? "timeout" : error instanceof ExecutionFailure ? error.code : "network");

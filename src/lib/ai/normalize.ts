@@ -135,7 +135,7 @@ const dateWords = new Map([
 const months = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
 
 export function dateEvidence(input: string) {
-  const pattern = /(?<![\p{L}\p{M}\p{N}])(?:\d{4}-\d{2}-\d{2}|\d{1,2}[/-]\d{1,2}[/-]\d{4}|\d{1,2}(?:st|nd|rd|th)?\s+(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\s+\d{4}|day before yesterday|today|yesterday|tomorrow|(?:this|last|next) (?:week|month)|(?:on|last|next) (?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)|ee roju|iroju|eroju|ninna|monna|ee week|ee varam|last varam|ee month|ee nela|ఈ\s?రోజు|నిన్న|మొన్న|రేపు|ఈ\s?వారం|గత\s?వారం|ఈ\s?నెల)(?![\p{L}\p{M}\p{N}])/gu;
+  const pattern = /(?<![\p{L}\p{M}\p{N}])(?:\d{4}-\d{2}-\d{2}|\d{1,2}[/-]\d{1,2}[/-]\d{4}|\d{1,2}(?:st|nd|rd|th)?\s+(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\s+\d{4}|day before yesterday|today|yesterday|tomorrow|(?:this|last|next) (?:week|month)|(?:on|last|next) (?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)|ee roju|iroju|eroju|ninna|monna|ee week|ee varam|last varam|ee month|ee nela|last nela|ఈ\s?రోజు|నిన్న|మొన్న|రేపు|ఈ\s?వారం|గత\s?వారం|ఈ\s?నెల|గత\s?నెల)(?![\p{L}\p{M}\p{N}])/gu;
   return [...new Set(fold(input).match(pattern) ?? [])];
 }
 
@@ -157,12 +157,16 @@ export function resolveDay(input: string, today: string) {
 }
 
 export function resolveRange(input: string, today: string) {
-  const text = fold(input);
+  const text = fold(input).replace(/\s+వరకు$/u, "");
   const weekday = new Date(today + "T00:00:00Z").getUTCDay();
   const monday = shiftDay(today, -((weekday + 6) % 7));
   if (/^(this week|ఈ వారం|ఈవారం|ee week|ee varam)$/.test(text)) return { from: monday, to: today };
   if (/^(last week|గత వారం|గతవారం|last varam)$/.test(text)) return { from: shiftDay(monday, -7), to: shiftDay(monday, -1) };
   if (/^(this month|ఈ నెల|ఈనెల|ee month|ee nela)$/.test(text)) return { from: today.slice(0, 7) + "-01", to: today };
+  if (/^(last month|గత నెల|గతనెల|last nela)$/.test(text)) {
+    const end = shiftDay(today.slice(0, 7) + "-01", -1);
+    return { from: end.slice(0, 7) + "-01", to: end };
+  }
   const span = /^(?:from\s+)?(.+?)\s+(?:to|through|నుంచి)\s+(.+)$/.exec(text);
   if (span) {
     const from = resolveDay(span[1], today);
@@ -174,17 +178,36 @@ export function resolveRange(input: string, today: string) {
   if (day) return { from: day, to: day };
 }
 
+const daytime = /^(?:morning|afternoon|evening|night|ఉదయం|పొద్దున|మధ్యాహ్నం|సాయంత్రం|రాత్రి)$/u;
+
+function clockText(input: string) {
+  return fold(input)
+    .replace(/^(?:(?:today|yesterday|this|last)\s+|ఈ\s*రోజు\s*|నిన్న\s*)/u, "")
+    .replace(/^(?:at|in the)\s+/u, "")
+    .replace(/[ap]\.?\s*m\.?/gu, part => part.replace(/[.\s]/g, ""))
+    .replace(/[.!?।]+$/u, "");
+}
+
+export function hasOnlyTimeOfDay(input: string, today: string) {
+  return daytime.test(clockText(input)) || Boolean(resolveDay(input, today));
+}
+
 export function resolveTime(input: string) {
-  const text = fold(input).replace(/^at\s+/, "").replace(/[ap]\.m\.?/g, (part) => part.replaceAll(".", ""))
-    .replace(/^(.+?)\s+(?:in the\s+)?(morning|evening)$/, "$2 $1");
-  if (/^\d{2}:\d{2}(?::\d{2})?$/.test(text) && z.iso.time().safeParse(text).success) return text;
-  const clock = /^(?:(morning|evening|ఉదయం|సాయంత్రం)\s+)?(.+?)(?::(\d{2}))?\s*(am|pm)?(?:\s+గంటలకు)?$/.exec(text);
+  const text = clockText(input)
+    .replace(/\s*(?:గంటలకు|గంటలకి|గంటకి|గంటలు|గంటల|గంటకు|(?<=\d)(?:కు|కి))$/u, "")
+    .replace(/^(.+?)\s+(?:in the\s+)?(morning|afternoon|evening)$/u, "$2 $1")
+    .replace(/^(morning|afternoon|evening)\s+at\s+/u, "$1 ");
+  const twentyFourHour = text.replace(/^(\d):/, "0$1:");
+  if (twentyFourHour && z.iso.time().safeParse(twentyFourHour).success) return twentyFourHour;
+  const clock = /^(?:(morning|afternoon|evening|ఉదయం|పొద్దున|మధ్యాహ్నం|సాయంత్రం)\s+)?(.+?)(?:[:.](\d{2}))?\s*(am|pm)?$/u.exec(text);
   if (!clock) return;
   const [, period, hourText, minute, marker] = clock;
   if (!period && !marker) return;
   const hour = spokenNumber(hourText);
   if (hour === undefined || !Number.isInteger(hour) || hour < 1 || hour > 12) return;
-  const evening = marker === "pm" || period === "evening" || period === "సాయంత్రం";
+  const afternoon = /^(?:afternoon|evening|మధ్యాహ్నం|సాయంత్రం)$/u.test(period ?? "");
+  if (marker && period && (marker === "pm") !== afternoon) return;
+  const evening = marker === "pm" || afternoon;
   const result = String(hour % 12 + (evening ? 12 : 0)).padStart(2, "0") + ":" + (minute ?? "00");
   if (z.iso.time().safeParse(result).success) return result;
 }
@@ -222,9 +245,11 @@ export function pondAliases(pond: PondChoice): string[] {
 
 const categories: Record<string, (typeof expenseCategories)[number]> = {
   fuel: "fuel", diesel: "fuel", petrol: "fuel", డీజిల్: "fuel", ఇంధనం: "fuel", dizel: "fuel",
-  feed: "feed", మేత: "feed", ఫీడ్: "feed", power: "power", electricity: "power", కరెంట్: "power", విద్యుత్: "power",
-  labour: "labour", labor: "labour", wages: "labour", కూలి: "labour", కూలీలు: "labour",
-  supplies: "supplies", equipment: "supplies", సామాగ్రి: "supplies", other: "other", ఇతర: "other",
+  feed: "feed", "feed purchase": "feed", మేత: "feed", ఫీడ్: "feed",
+  power: "power", electricity: "power", "electricity bill": "power", కరెంట్: "power", విద్యుత్: "power",
+  labour: "labour", labor: "labour", wages: "labour", "labour charges": "labour", "labor charges": "labour", కూలి: "labour", కూలీలు: "labour",
+  supplies: "supplies", equipment: "supplies", "aerator repair": "supplies", medicine: "supplies", medicines: "supplies", సామాగ్రి: "supplies",
+  other: "other", transport: "other", ఇతర: "other", "ఇతర ఖర్చులు": "other",
 };
 const measures: Record<string, (typeof measurementKeys)[number]> = {
   ph: "ph", "పీహెచ్": "ph", oxygen: "oxygen", "dissolved oxygen": "oxygen", do: "oxygen", ఆక్సిజన్: "oxygen",

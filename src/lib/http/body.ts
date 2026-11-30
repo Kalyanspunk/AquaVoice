@@ -15,7 +15,7 @@ export async function withinSignal<T>(promise: Promise<T>, signal: AbortSignal):
 }
 
 // The streaming limit applies even if a client omits Content-Length.
-export async function jsonBody(request: Request, limit: number, signal: AbortSignal): Promise<unknown> {
+export async function jsonBody(request: Request | Response, limit: number, signal: AbortSignal): Promise<unknown> {
   if (!/^application\/json(?:\s*;|$)/i.test(request.headers.get("content-type") ?? "") ||
       Number(request.headers.get("content-length")) > limit || !request.body) return;
   const reader = request.body.getReader();

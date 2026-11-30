@@ -15,6 +15,11 @@ import { authCopy } from "@/data/auth-copy";
 import { speechCopy } from "@/data/speech-copy";
 import { VoiceErrorState } from "@/components/voice/recording-parts";
 import { VoiceRecorder } from "@/components/voice/voice-recorder";
+import { AssistantAudio } from "@/components/voice/assistant-audio";
+import { useAssistantPlayback } from "@/hooks/use-assistant-playback";
+import { browserVoice, type VoiceAvailability } from "@/lib/speech/tts-contracts";
+import type { VoiceResponse } from "@/lib/speech/playback";
+import { appCopy } from "@/data/app-copy";
 import { useAppCopy } from "@/hooks/use-app-copy";
 import { useFarmDay } from "@/hooks/use-farm-day";
 import { dashboardMetrics, newId } from "@/lib/farm/data";
@@ -57,6 +62,14 @@ function VoiceDemo({ workspace, style, pondId }: {
   const lastMessage = conversation.at(-1)?.type;
   const retrySample = phase === "error" && state.reason === "transcription" ? state.task?.sample : undefined;
   const samples = [...sampleCommands].sort((a, b) => Number(b.style === style) - Number(a.style === style));
+  const answer = conversation.at(-1);
+  const speechText = (lang: "en" | "te", total: number | null) => {
+    const copy = appCopy[lang];
+    return total === null ? copy.voice.noFeed : copy.voice.feedAnswer(numberLabel(total, lang) + " " + copy.common.kg);
+  };
+  const response: VoiceResponse | undefined = answer?.type === "answer" ? { id: "demo:" + conversation.length,
+    texts: { en: speechText("en", answer.total), te: speechText("te", answer.total) }, manualOnly: true } : undefined;
+  const playback = useAssistantPlayback(response, browserVoice, language, phase === "listening" || phase === "processing");
 
   useEffect(() => () => {
     if (timeout.current) clearTimeout(timeout.current);
@@ -101,6 +114,7 @@ function VoiceDemo({ workspace, style, pondId }: {
   function start(command: VoiceCommand, retry = false) {
     const sample = sampleCommands.find(({ id }) => id === command);
     if (!sample) return;
+    playback.stop();
     clearPending();
     const now = new Date();
     const task = { sample, id: newId(), date: farmDay(now), createdAt: now.toISOString(), retry };
@@ -217,14 +231,15 @@ function VoiceDemo({ workspace, style, pondId }: {
             {conversation.map((message, index) => <ConversationMessage key={index} ref={message.type === "answer" && index === conversation.length - 1 ? answerRef : undefined}
               speaker={message.type === "transcript" ? "farmer" : "app"}>{messageContent(message)}</ConversationMessage>)}
           </ol> : <EmptyState icon={MessageSquareText} description={t.voice.noConversation} />}
+          {response && <div className="mt-3"><AssistantAudio source={response} playback={playback} compact showTranscript={playback.spoken !== language} /></div>}
         </Panel>
       </div>
     </div>
   );
 }
 
-export function AssistantScreen({ pondId, accountId, speechConfigured = false, commandEnabled = false }: {
-  pondId?: string; accountId?: string; speechConfigured?: boolean; commandEnabled?: boolean;
+export function AssistantScreen({ pondId, accountId, speechConfigured = false, commandEnabled = false, voice = browserVoice }: {
+  pondId?: string; accountId?: string; speechConfigured?: boolean; commandEnabled?: boolean; voice?: VoiceAvailability;
 }) {
   const { t, mode, language, farmHref } = useAppCopy();
   const { data, workspace } = useFarmStore();
@@ -233,7 +248,7 @@ export function AssistantScreen({ pondId, accountId, speechConfigured = false, c
     return <>
       <PageHeader title={t.voice.title} description={speechConfigured ? speechCopy[language].heading : undefined} />
       {!workspace ? <EmptyState description={speechCopy[language].setup} action={<Button asChild><Link href={farmHref("/onboarding")}>{t.common.setup}</Link></Button>} /> :
-        speechConfigured ? <VoiceRecorder commandEnabled={commandEnabled} accountId={accountId}
+        speechConfigured ? <VoiceRecorder commandEnabled={commandEnabled} accountId={accountId} voice={voice}
           activePondId={workspace.ponds.find(({ id }) => id === pondId)?.id} /> :
           <VoiceErrorState code="unconfigured" />}
       <div className="flex flex-wrap gap-2">

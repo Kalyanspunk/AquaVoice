@@ -6,6 +6,9 @@ import type { WaterKey } from "./presentation";
 export type Datum = { key: string; value: number | null };
 type DailyMetric = "feed" | "mortality" | WaterKey;
 
+export const toPaise = (inr: number) => Math.round(inr * 100);
+export const fromPaise = (paise: number) => paise / 100;
+
 export function dailySeries(records: Activity[], metric: DailyMetric, from: string, to: string): Datum[] {
   const totals = new Map<string, { sum: number; count: number }>();
   records.forEach((record) => {
@@ -30,7 +33,7 @@ export function dailySeries(records: Activity[], metric: DailyMetric, from: stri
   });
 }
 
-export function feedByPond(records: Activity[], ponds: Pond[]): Datum[] {
+export function feedByPond(records: Activity[], ponds: Pick<Pond, "id">[]): Datum[] {
   const totals = new Map<string, number>();
   records.forEach((record) => {
     if (record.type === "feed" && record.pondId) totals.set(record.pondId, (totals.get(record.pondId) ?? 0) + record.kg);
@@ -41,10 +44,10 @@ export function feedByPond(records: Activity[], ponds: Pond[]): Datum[] {
 export function expensesByCategory(records: Activity[]): Datum[] {
   const totals = new Map<string, number>();
   records.forEach((record) => {
-    if (record.type === "expense") totals.set(record.category, (totals.get(record.category) ?? 0) + record.inr);
+    if (record.type === "expense") totals.set(record.category, (totals.get(record.category) ?? 0) + toPaise(record.inr));
   });
   return expenseCategories.flatMap((category) => {
     const value = totals.get(category);
-    return value === undefined ? [] : [{ key: category, value }];
+    return value === undefined ? [] : [{ key: category, value: fromPaise(value) }];
   });
 }

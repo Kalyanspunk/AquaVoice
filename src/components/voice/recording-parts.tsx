@@ -68,28 +68,33 @@ export function VoiceErrorState({ code, retrySeconds = 0 }: { code: RecorderErro
   </ErrorState>;
 }
 
-export function TranscriptReview({ original, onAgain, onDone, onCancel, onCorrected, busy = false }: {
+export function TranscriptReview({ original, onAgain, onDone, onCancel, onCorrected, onReplace, busy = false }: {
   original: string; onAgain: () => void; onDone: () => void; onCancel: () => void;
-  onCorrected?: (value: string) => void; busy?: boolean;
+  onCorrected?: (value: string) => void; onReplace?: (value: string) => void; busy?: boolean;
 }) {
   const { language, t } = useAppCopy();
   const copy = speechCopy[language];
   const [editing, setEditing] = useState(false);
   const [corrected, setCorrected] = useState(original);
+  const value = corrected.trim();
   return <Panel>
     <SectionHeading>{copy.transcript}</SectionHeading>
     <p className="mb-3 text-sm text-muted">{copy.transcriptHint}</p>
     <blockquote dir="auto" className="whitespace-pre-wrap break-words rounded-xl bg-background p-4 text-base leading-relaxed">{original}</blockquote>
     {editing && <div className="mt-4">
       <TextField label={copy.edited} dir="auto" rows={5} maxLength={onCorrected ? 4_000 : 20_000} value={corrected} onChange={(event) => setCorrected(event.target.value)} />
-      {onCorrected && <Button className="mt-3" variant="secondary" disabled={busy || !corrected.trim() || corrected.trim() === original.trim()}
-        onClick={() => onCorrected(corrected.trim())}>{copy.useEdited}</Button>}
+      <div className="mt-3 flex flex-wrap gap-2">
+        {onCorrected && <Button variant="secondary" disabled={busy || !value || value === original.trim()}
+          onClick={() => onCorrected(value)}>{copy.useEdited}</Button>}
+        {onReplace && <Button variant="secondary" disabled={busy || !value}
+          onClick={() => onReplace(value)}>{copy.useAsNew}</Button>}
+      </div>
     </div>}
     <div className="mt-5 flex flex-wrap gap-2">
       <Button size="lg" onClick={onAgain} disabled={busy}><Mic aria-hidden="true" className="size-5" />{copy.again}</Button>
       {!editing && <Button variant="secondary" onClick={() => setEditing(true)}><PencilLine aria-hidden="true" className="size-4" />{copy.edit}</Button>}
       <Button variant="ghost" onClick={onDone}>{copy.done}</Button>
-      <Button variant="ghost" onClick={onCancel}>{t.common.cancel}</Button>
+      <Button variant="ghost" disabled={busy} onClick={onCancel}>{t.common.cancel}</Button>
     </div>
   </Panel>;
 }

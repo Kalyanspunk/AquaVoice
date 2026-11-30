@@ -235,7 +235,7 @@ const te: typeof en = {
 
 export const appCopy = { en, te };
 
-export function pondName(pond: Pond, lang: WelcomeLanguage) {
+export function pondName(pond: Pick<Pond, "id" | "name">, lang: WelcomeLanguage) {
   if (lang === "te" && /^pond-[123]$/.test(pond.id) && pond.name === `Pond ${pond.id.slice(-1)}`) {
     return `చెరువు ${pond.id.slice(-1)}`;
   }

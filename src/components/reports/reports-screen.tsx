@@ -11,6 +11,7 @@ import { WaterChart } from "@/components/reports/water-chart";
 import { SelectField } from "@/components/ui/form-fields";
 import { ErrorState, PageHeader, Panel } from "@/components/ui/screen";
 import { pondName } from "@/data/app-copy";
+import { reportCopy } from "@/data/report-copy";
 import { useAppCopy } from "@/hooks/use-app-copy";
 import { useFarmDay } from "@/hooks/use-farm-day";
 import { activityTotals, filterActivities } from "@/lib/farm/data";
@@ -18,22 +19,29 @@ import { moneyLabel, numberLabel, shiftDay, shortDayLabel } from "@/lib/farm/dat
 import { dailySeries, expensesByCategory, feedByPond } from "@/lib/farm/reports";
 import { expenseCategories } from "@/lib/farm/schemas";
 import { useFarmStore } from "@/lib/farm/store";
+import type { ReportFilters } from "@/lib/queries/contracts";
 
 const ranges = { week: 7, twoWeeks: 14, month: 30 } as const;
 type Range = keyof typeof ranges | "custom";
 
-export function ReportsScreen() {
+export function ReportsScreen({ initial = {} }: { initial?: ReportFilters } = {}) {
   const { t, language } = useAppCopy();
   const { workspace } = useFarmStore();
   const today = useFarmDay();
-  const [range, setRange] = useState<Range>("twoWeeks");
-  const [dates, setDates] = useState({ from: "", to: "" });
-  const [pond, setPond] = useState("");
+  const [range, setRange] = useState<Range>(initial.from && initial.to ? "custom" : "twoWeeks");
+  const [dates, setDates] = useState({ from: initial.from ?? "", to: initial.to ?? "" });
+  const [pond, setPond] = useState(initial.pond ?? "");
+  const [otherPond, setOtherPond] = useState(initial.otherPond ?? "");
+  const [category, setCategory] = useState(initial.category ?? "");
   if (!workspace) return <><PageHeader title={t.reports.title} /><WorkspacePrompt /></>;
 
   const { from, to } = range === "custom" ? dates : { from: shiftDay(today, -(ranges[range] - 1)), to: today };
   const invalid = Boolean(from && to && from > to);
-  const records = invalid ? [] : filterActivities(workspace.activities, { from, to, pond });
+  const validPond = pond === "farm" || workspace.ponds.some(item => item.id === pond) ? pond : "";
+  const validOther = otherPond !== validPond && workspace.ponds.some(item => item.id === otherPond) ? otherPond : "";
+  const records = invalid ? [] : filterActivities(workspace.activities, { from, to })
+    .filter(record => (!validPond || record.pondId === (validPond === "farm" ? null : validPond) || (validOther && record.pondId === validOther)) &&
+      (!category || record.type !== "expense" || record.category === category));
   const totals = activityTotals(records);
   const labelDay = (date: string) => shortDayLabel(date, language);
   const kilos = (value: number) => `${numberLabel(value, language)} ${t.common.kg}`;
@@ -52,7 +60,12 @@ export function ReportsScreen() {
           }}>
             {(["week", "twoWeeks", "month", "custom"] as const).map((key) => <option key={key} value={key}>{t.reports[key]}</option>)}
           </SelectField>
-          <PondFilter value={pond} ponds={workspace.ponds} onChange={setPond} />
+          <PondFilter value={validPond} ponds={workspace.ponds} onChange={value => { setPond(value); setOtherPond(""); }} />
+          {validOther && <PondFilter value={validOther} ponds={workspace.ponds.filter(item => item.id !== validPond)} onChange={setOtherPond} />}
+          {initial.category && <SelectField label={t.activity.category} value={category} onChange={event => {
+            const selected = expenseCategories.find(item => item === event.target.value);
+            setCategory(selected ?? "");
+          }}><option value="">{reportCopy[language].allCategories}</option>{expenseCategories.map(item => <option key={item} value={item}>{t.categories[item]}</option>)}</SelectField>}
           {range === "custom" && <DateFields {...{ from, to }} onChange={(key, value) => setDates((previous) => ({ ...previous, [key]: value }))} />}
         </div>
         {invalid && <ErrorState>{t.common.invalidDates}</ErrorState>}
@@ -66,7 +79,7 @@ export function ReportsScreen() {
       <p className="text-sm text-muted">{t.reports.totalsNote}</p>
       <div className="grid min-w-0 gap-4 xl:grid-cols-2">
         <SeriesChart title={t.reports.dailyFeed} data={dailySeries(records, "feed", from, to)} label={labelDay} value={kilos} />
-        <SeriesChart title={t.reports.feedByPond} data={feedByPond(records, workspace.ponds.filter(({ id }) => !pond || pond === id))}
+        <SeriesChart title={t.reports.feedByPond} data={feedByPond(records, workspace.ponds.filter(({ id }) => !validPond || validPond === id || validOther === id))}
           label={(key) => {
             const item = workspace.ponds.find(({ id }) => id === key);
             return item ? pondName(item, language) : t.common.missing;

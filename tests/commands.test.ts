@@ -70,6 +70,11 @@ test("normalizes spoken values, Indian groupings, compatible units, dates and al
   assert.equal(resolveTime("6:30 PM"), "18:30");
   assert.equal(resolveTime("at six in the morning"), "06:00");
   assert.equal(resolveTime("six"), undefined);
+  assert.equal(resolveTime("today evening at six"), "18:00");
+  assert.equal(resolveTime("ఈరోజు సాయంత్రం 6:30 గంటలకి."), "18:30");
+  assert.equal(resolveTime("6.30 p.m."), "18:30");
+  assert.equal(resolveTime("6:30"), "06:30");
+  assert.equal(resolveTime("morning 6 pm"), undefined);
   for (const alias of ["P2", "Second pond", "రెండవ చెరువులో", "రెండో చెరువు", "రెండవ", "Pond number two"]) {
     assert.deepEqual(resolvePond(alias, context.ponds), [pond2], alias);
   }
@@ -176,13 +181,56 @@ test("confirmation and cancellation are explicit, revision-bound, and no paid in
   assert.equal(replaced.preview?.activity.type, "mortality");
 });
 
+test("optional time phrases open a preview and invalid clock times can be answered or skipped", () => {
+  const simple = turn("ఈరోజు సాయంత్రం Pond 2 lo 35 kg feed vesanu.", create("feed", {
+    pond: "Pond 2", quantity: "35", unit: "kg", time: "ఈరోజు సాయంత్రం",
+  }));
+  assert.equal(simple.status, "awaiting_confirmation");
+  assert.equal(simple.preview?.activity.date, context.today);
+  assert.equal(simple.preview?.time, undefined);
+  const blocked = turn("Pond 2 at 25:30 35 kg feed vesanu.", create("feed", {
+    pond: "Pond 2", quantity: "35", unit: "kg", time: "25:30",
+  }));
+  assert.deepEqual(blocked.question, { code: "invalid", field: "time" });
+  const completed = turn("సాయంత్రం ఆరు గంటలకు.", undefined, blocked);
+  assert.equal(completed.preview?.time, "18:00");
+  assert.equal(completed.status, "awaiting_confirmation");
+  const skipped = advanceCommand(request({ type: "skip_time" }, blocked), blocked, context, 15);
+  assert.equal(skipped.status, "awaiting_confirmation");
+  assert.equal(skipped.preview?.time, undefined);
+  assert.equal(skipped.preview?.activity.type === "feed" && skipped.preview.activity.kg, 35);
+  assert.equal(turn("skip time", undefined, blocked).status, "awaiting_confirmation");
+  assert.throws(() => advanceCommand(request({ type: "skip_time" }, simple), simple, context, 15), { code: "stale" });
+});
+
+test("a corrected initial transcript replaces the blocked draft and a batch gets separate-entry guidance", () => {
+  const blocked = turn("Pond 2 at 25:30 35 kg feed vesanu.", create("feed", {
+    pond: "Pond 2", quantity: "35", unit: "kg", time: "25:30",
+  }));
+  const transcript = "Pond 2 lo 25 kg feed vesanu. ఈ వివరాలన్నీ వేరే వేరుగా రికార్డులుగా గుర్తించి.";
+  const batch = request({ type: "interpret", transcript, replaceDraft: true }, blocked);
+  assert.equal(extractionInput(batch, blocked, context).pending, null);
+  const separated = advanceCommand(batch, blocked, context, 15, localDecision(batch, blocked));
+  assert.deepEqual(separated.question, { code: "multipleActivities" });
+  assert.equal(separated.pending, null);
+  assert.equal(separated.preview, null);
+  const corrected = request({ type: "interpret", transcript: "Pond 1 lo 25 kg feed vesanu.", replaceDraft: true }, blocked);
+  const fresh = advanceCommand(corrected, blocked, context, 15, create("feed", { pond: "Pond 1", quantity: "25", unit: "kg" }));
+  assert.equal(fresh.status, "awaiting_confirmation");
+  assert.equal(fresh.preview?.pond?.id, pond1.id);
+  assert.equal(fresh.preview?.time, undefined);
+  assert.notEqual(fresh.pending?.id, blocked.pending?.id);
+  assert.throws(() => advanceCommand(request({ type: "confirm" }, blocked), fresh, context, 15), { code: "stale" });
+});
+
 test("all query types prepare normalized parameters without calculating data", () => {
   for (const query_type of queryTypes) {
-    const result = turn("Pond 2 today", parseDecision({ command: {
-      intent: "query_farm_data", query_type, entities: entities({ pond: "Pond 2", date_range: "today" }),
+    const otherPond = query_type === "pond_comparison" ? context.ponds.find(p => p.id !== pond2.id)! : undefined;
+    const result = turn("Pond 2 today " + (otherPond?.name ?? ""), parseDecision({ command: {
+      intent: "query_farm_data", query_type, entities: entities({ pond: "Pond 2", date_range: "today", ...(otherPond ? { other_pond: otherPond.name } : {}) }),
     } }));
     assert.deepEqual(result.query, {
-      type: query_type, pond: pond2, from: context.today, to: context.today, category: undefined, measurement: undefined,
+      type: query_type, pond: pond2, ...(otherPond ? { otherPond } : {}), from: context.today, to: context.today, category: undefined, measurement: undefined,
     });
     assert.equal(result.status, "query_ready");
     assert.equal(result.preview, null);

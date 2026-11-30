@@ -107,7 +107,7 @@ AquaVoice keeps audio and transcript review in memory and clears them when the s
 
 Apply the reviewed `20261129090300_command_conversations.sql` migration to your environment. The command engine reuses the server-side `OPENAI_API_KEY`. The default settings are `AI_COMMAND_PROVIDER=openai`, `OPENAI_COMMAND_MODEL=gpt-4.1-mini` and `AI_COMMAND_TTL_MINUTES=15`. The draft lifetime can be set between 5 and 30 minutes. Restart the app after changing environment variables. [OpenAI model documentation](https://developers.openai.com/api/docs/models/gpt-4.1-mini)
 
-In a signed-in farm, record a sentence and choose **Transcribe recording**. AquaVoice shows the transcript and sends it to command understanding. Answer a clarification or correct a field with another recording. Review the draft, then say “yes” in another recording or choose **Confirm draft** to save its current revision. Prepared farm questions show their scope and dates. Answers are planned for Phase 7.
+In a signed-in farm, record a sentence and choose **Transcribe recording**. AquaVoice shows the transcript and sends it to command understanding. Answer a clarification or correct a field with another recording. Review the draft, then say “yes” in another recording or choose **Confirm draft** to save its current revision. Farm questions show their scope, dates and answers from the ledger.
 
 Command requests have a separate per-account limit of 12 per minute and 100 per day. The app keeps pending draft fields temporarily and uses request IDs and revisions for safe retries. AquaVoice sends the current transcript, allowed pond names and minimal pending context to OpenAI. See the [command evaluation matrix](docs/AI_COMMAND_TESTING.md) for live and automated coverage.
 
@@ -125,6 +125,14 @@ In the same Supabase project's **Vault**, create a secret named `aquavoice_execu
 
 After confirmation, the database writes the activity and its details together and returns the stored record. The dashboard, pond pages, History, and Reports use that ledger. **View activity** opens the exact saved entry. **Undo** requires confirmation and is available for five minutes on the latest unchanged voice entry. If a connection fails during saving, AquaVoice checks the command's result before offering a retry. A browser reload checks the latest command from the same tab. Use [the voice execution test guide](docs/VOICE_EXECUTION_TESTING.md) for hosted verification with isolated accounts.
 
+## Farm questions and assistant voice
+
+From **Speak**, try “Ee roju total feed entha?”, then “Mari Pond 2?” and “Ninna?”. AquaVoice keeps the previous question’s metric and changes the requested pond or date. **View full report** opens Reports with the matching filters. Periods use Asia/Kolkata and weeks begin Monday. Feed, expenses, mortality, sales and date-based summaries use the recorded ledger. Water questions show each latest available measurement with its own date.
+
+In **Settings → Assistant voice**, select Telugu or English, enable automatic playback if desired, and test a voice. Use `TTS_PROVIDER=browser` for local browser voices, `sarvam` for cloud synthesis with optional local fallback, or `off` to disable speech. For Sarvam, set `SARVAM_API_KEY` and keep the existing `AQUAVOICE_EXECUTION_SECRET` in the server environment. `TTS_DEFAULT_LANGUAGE` accepts `interface`, `te` or `en`. `TTS_AUTOPLAY` defaults to `false`. `TTS_SARVAM_SPEAKER` selects `priya`, `ishita`, `shubh` or `ratan` on Bulbul v3. Restart AquaVoice after changing environment settings. [Sarvam REST API](https://docs.sarvam.ai/api/api-guides-tutorials/text-to-speech/rest-api)
+
+Cloud synthesis sends the selected response text to Sarvam. The browser keeps short-lived audio in the current tab for replay. Device voices must match the selected language and be marked local by the browser. When audio is unavailable, the response remains readable. See the [voice report and playback test guide](docs/VOICE_REPORTS_TESTING.md) for the calculation rules, query limits and device checks.
+
 ## Current routes
 
 - `/` — bilingual AquaVoice welcome screen
@@ -139,6 +147,8 @@ After confirmation, the database writes the activity and its details together an
 - `POST /api/commands/execute` — save the current confirmed voice draft
 - `POST /api/commands/status` — check a draft or recover the verified saved activity
 - `POST /api/commands/undo` — reverse the latest eligible voice activity after separate confirmation
+- `POST /api/commands/query` — run an allowlisted, authenticated, read-only report
+- `POST /api/tts` — synthesize an account-bound assistant response or preset guidance phrase
 - `/ponds` and `/ponds/[id]` — add and edit ponds, see readings, history and trends
 - `/activities` — search, filter and correct local records
 - `/reports` — date- and pond-filtered summaries and charts with text tables

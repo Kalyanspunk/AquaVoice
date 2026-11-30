@@ -69,6 +69,7 @@ export function createCommandHandler(dependencies: {
   getSiteOrigin?: () => string | null;
   timeoutMs?: number;
   now?: () => Date;
+  voiceTicket?: (accountId: string, view: ReturnType<typeof commandView>) => string | undefined;
 }) {
   return async function commands(request: Request) {
     if (!allowsAppOrigin(request, dependencies.getSiteOrigin?.())) return fail("forbidden");
@@ -104,7 +105,7 @@ export function createCommandHandler(dependencies: {
         ok: false, code: "stale", view: current ? commandView(current) : undefined,
       });
       const context = { now, today: farmDay(now), ponds: session.ponds };
-      let decision = localDecision(turn, current);
+      let decision = localDecision(turn, current, context.ponds);
       if (!decision && turn.action.type === "interpret") {
         decision = parseDecision(await abortable(service.provider.extract(extractionInput(turn, current, context), signal), signal));
       }
@@ -113,7 +114,8 @@ export function createCommandHandler(dependencies: {
       const committed = await abortable(session.finish(turn, token, service.ttlMinutes, signal), signal);
       if (!committed) return fail("stale");
       release = undefined;
-      return json({ ok: true, view: commandView(next) });
+      const view = commandView(next);
+      return json({ ok: true, view, voiceTicket: dependencies.voiceTicket?.(session.accountId, view) });
     } catch (error) {
       if (error instanceof CommandFailure) return fail(error.code);
       return fail(timeout.aborted ? "timeout" : request.signal.aborted ? "network" : "provider");

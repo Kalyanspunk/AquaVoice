@@ -2,6 +2,7 @@ import { createDemoFarm } from "@/data/demo-farm";
 import { activitySchema, pondSchema } from "@/lib/farm/schemas";
 import type { Activity, ActivityType, LocalData, Pond, Workspace, WorkspaceKind } from "@/types/farm";
 import { daysOfCulture } from "./dates";
+import { fromPaise, toPaise } from "./reports";
 import { waterKeys } from "./schemas";
 
 export const initialData: LocalData = {
@@ -67,16 +68,18 @@ export function filterActivities(activities: Activity[], { pond, type, from, to 
 }
 
 export function activityTotals(activities: Activity[]) {
-  return activities.reduce((totals, activity) => {
+  const totals = activities.reduce((totals, activity) => {
     if (activity.type === "feed") totals.feed = (totals.feed ?? 0) + activity.kg;
-    if (activity.type === "expense") totals.expenses = (totals.expenses ?? 0) + activity.inr;
-    if (activity.type === "sales") totals.sales = (totals.sales ?? 0) + activity.inr;
+    if (activity.type === "expense") totals.expenses = (totals.expenses ?? 0) + toPaise(activity.inr);
+    if (activity.type === "sales") totals.sales = (totals.sales ?? 0) + toPaise(activity.inr);
     if (activity.type === "mortality") totals.mortality = (totals.mortality ?? 0) + activity.count;
     totals.count++;
     return totals;
   }, { feed: null, expenses: null, sales: null, mortality: null, count: 0 } as {
     feed: number | null; expenses: number | null; sales: number | null; mortality: number | null; count: number;
   });
+  return { ...totals, expenses: totals.expenses === null ? null : fromPaise(totals.expenses),
+    sales: totals.sales === null ? null : fromPaise(totals.sales) };
 }
 
 export function dashboardMetrics(workspace: Workspace, today: string) {
@@ -91,7 +94,8 @@ export function latestWater(activities: Activity[], keys: readonly (typeof water
   const readings = sortedActivities(activities).filter((entry) => entry.type === "water");
   return keys.map((key) => {
     const latest = readings.find((entry) => entry[key] !== undefined);
-    return { key, value: latest?.[key], date: latest?.date, occurredAt: latest?.timeSpecified ? latest.occurredAt : undefined };
+    return { key, value: latest?.[key], date: latest?.date, pondId: latest?.pondId,
+      occurredAt: latest?.timeSpecified ? latest.occurredAt : undefined };
   });
 }
 

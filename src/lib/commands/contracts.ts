@@ -21,6 +21,7 @@ const stored = z.strictObject({
   ok: z.literal(true), state: z.enum(["saved", "already_saved"]),
   activity: accountActivitySchema.refine((activity) => activity.source === "voice" && !!activity.occurredAt),
   undoUntil: z.iso.datetime({ offset: true }).nullable(),
+  voiceTicket: z.string().max(8000).optional(),
 });
 const terminal = z.strictObject({ ok: z.literal(true), state: z.enum(["undone", "removed"]), activityId: z.uuid() });
 const ready = z.strictObject({ ok: z.literal(true), state: z.literal("ready") });

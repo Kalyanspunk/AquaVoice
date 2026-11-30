@@ -6,6 +6,7 @@ import { commandResponseSchema, type CommandAction, type CommandError, type Comm
 import { newId } from "@/lib/farm/data";
 import type { ExecutionReference } from "@/lib/commands/contracts";
 import type { WelcomeLanguage } from "@/types/localization";
+import type { ReportTurn } from "./use-farm-report";
 
 type Attempt = { request: CommandRequest; count: number; freshId: boolean };
 type Issue = { code: CommandError; canRetry: boolean; retryAt?: number };
@@ -16,6 +17,8 @@ export function useCommandConversation(language: WelcomeLanguage, activePondId?:
   const [working, setWorking] = useState<"understanding" | "correcting" | "updating" | "confirming" | null>(null);
   const [issue, setIssue] = useState<Issue | null>(null);
   const [confirmation, setConfirmation] = useState<ExecutionReference | null>(null);
+  const [queryTurn, setQueryTurn] = useState<ReportTurn | null>(null);
+  const [voiceTicket, setVoiceTicket] = useState<string>();
   const state = useRef<CommandView | null>(null);
   const conversation = useRef<string | null>(null);
   const attempt = useRef<Attempt | null>(null);
@@ -31,7 +34,7 @@ export function useCommandConversation(language: WelcomeLanguage, activePondId?:
       attempt.current = null;
       waitUntil.current = 0;
     };
-    const onPageHide = () => { clear(); setView(null); setWorking(null); setIssue(null); };
+    const onPageHide = () => { clear(); setView(null); setWorking(null); setIssue(null); setQueryTurn(null); setVoiceTicket(undefined); };
     window.addEventListener("pagehide", onPageHide);
     return () => { window.removeEventListener("pagehide", onPageHide); clear(); };
   }, []);
@@ -43,15 +46,19 @@ export function useCommandConversation(language: WelcomeLanguage, activePondId?:
       conversation.current = null;
       attempt.current = null;
       setView(null);
+      setQueryTurn(null);
+      setVoiceTicket(undefined);
       setIssue({ code: "expired", canRetry: false });
       waitUntil.current = 0;
     }, Math.max(0, Date.parse(view.expiresAt) - Date.now()));
     return () => window.clearTimeout(expire);
   }, [view, working]);
 
-  function apply(next: CommandView | null, conversationId?: string) {
+  function apply(next: CommandView | null, conversationId?: string, question?: string, ticket?: string) {
     state.current = next;
     setView(next);
+    setVoiceTicket(ticket);
+    setQueryTurn(next?.query && conversationId ? { query: next.query, conversationId, id: conversationId + ":" + next.revision, question } : null);
     if (conversationId && next?.status === "confirmed" && next.preview) {
       setConfirmation({ conversationId, commandId: next.preview.activity.id, revision: next.revision });
     }
@@ -86,7 +93,7 @@ export function useCommandConversation(language: WelcomeLanguage, activePondId?:
       if (!result.success) return failed(response.status === 401 ? "authentication" : "network", undefined, false);
       if (result.data.ok) {
         if (!response.ok) return failed("network", undefined, false);
-        apply(result.data.view, request.conversationId);
+        apply(result.data.view, request.conversationId, request.action.type === "interpret" ? request.action.transcript : undefined, result.data.voiceTicket);
         attempt.current = null;
         return true;
       }
@@ -137,9 +144,11 @@ export function useCommandConversation(language: WelcomeLanguage, activePondId?:
     attempt.current = null;
     waitUntil.current = 0;
     setView(null);
+    setQueryTurn(null);
+    setVoiceTicket(undefined);
     setConfirmation(null);
     setIssue(null);
   }
 
-  return { view, working, issue, act, retry, confirmation, startNew };
+  return { view, working, issue, act, retry, confirmation, startNew, queryTurn, voiceTicket };
 }

@@ -1,11 +1,12 @@
 import { accountActivitySchema } from "@/lib/farm/schemas";
 import type { Activity } from "@/types/farm";
+import { defaultReportRange } from "@/lib/queries/range";
 import type { ActivityPreview, CommandDraft, CommandQuestion, EntityFields, EntityKey, PondChoice, PreparedQuery } from "./contracts";
-import { isTotalPrice, normalizeCategory, normalizeMeasurement, normalizeUnit, resolveDay, resolvePond, resolveRange, resolveTime, spokenNumber } from "./normalize";
+import { fold, hasOnlyTimeOfDay, isTotalPrice, normalizeCategory, normalizeMeasurement, normalizeUnit, resolveDay, resolvePond, resolveRange, resolveTime, spokenNumber } from "./normalize";
 
 export const activityFields = {
   feed: ["pond", "date", "time", "quantity", "unit", "feed_type"],
-  water_quality: ["pond", "date", "time", "ph", "oxygen", "oxygen_unit", "temperature", "temperature_unit", "salinity", "salinity_unit", "ammonia", "ammonia_unit"],
+  water_quality: ["pond", "date", "time", "measurement", "ph", "oxygen", "oxygen_unit", "temperature", "temperature_unit", "salinity", "salinity_unit", "ammonia", "ammonia_unit"],
   expense: ["pond", "date", "amount", "currency", "category", "description"],
   mortality: ["pond", "date", "count", "reason"],
   medicine: ["pond", "date", "product", "quantity", "unit", "purpose"],
@@ -15,7 +16,9 @@ export const activityFields = {
 
 export function allowedFields(draft: CommandDraft): readonly EntityKey[] {
   if (draft.kind === "activity") return activityFields[draft.type];
-  if (draft.type === "expense_total") return ["pond", "date_range", "category"];
+  if (draft.type === "expense_total") return ["pond", "date_range", "category", "expense_scope"];
+  if (draft.type === "feed_total") return ["pond", "date_range", "compare_range"];
+  if (draft.type === "pond_comparison") return ["pond", "other_pond", "date_range", "measurement"];
   if (draft.type === "latest_water_reading" || draft.type === "water_quality_history") return ["pond", "date_range", "measurement"];
   return ["pond", "date_range"];
 }
@@ -32,7 +35,7 @@ function invalid(field: CommandQuestion["field"]): { question: CommandQuestion }
 }
 function pondRequired(draft: CommandDraft) {
   return draft.kind === "activity" ? ["feed", "water_quality", "mortality", "medicine"].includes(draft.type)
-    : ["latest_water_reading", "water_quality_history", "pond_summary"].includes(draft.type);
+    : ["latest_water_reading", "water_quality_history", "pond_summary", "pond_comparison"].includes(draft.type);
 }
 
 export function prepareDraft(draft: CommandDraft, context: Context): Checked {
@@ -40,7 +43,9 @@ export function prepareDraft(draft: CommandDraft, context: Context): Checked {
   const { ponds, now } = context;
   const today = draft.referenceDay;
   let pond: PondChoice | null = ponds.find(({ id }) => id === draft.activePondId) ?? null;
-  if (fields.pond) {
+  if (fields.pond && draft.kind === "query" && /^(?:whole farm|entire farm|మొత్తం సాగు)$/u.test(fold(fields.pond))) {
+    pond = null;
+  } else if (fields.pond) {
     const matches = resolvePond(fields.pond, ponds);
     if (matches.length !== 1) return {
       question: { code: matches.length ? "ambiguousPond" : "unknownPond", field: "pond", ponds: (matches.length ? matches : ponds).slice(0, 200) },
@@ -50,21 +55,36 @@ export function prepareDraft(draft: CommandDraft, context: Context): Checked {
   if (!pond && pondRequired(draft)) return { question: { code: "missing", field: "pond", ponds: ponds.slice(0, 200) } };
 
   if (draft.kind === "query") {
-    const range = fields.date_range && resolveRange(fields.date_range, today);
+    const range = fields.date_range ? resolveRange(fields.date_range, today) : defaultReportRange(draft.type, today);
     if (fields.date_range && !range) return invalid("date_range");
-    if (!range && ["feed_total", "expense_total", "mortality_total", "sales_total"].includes(draft.type)) return missing("date_range");
     const measurement = fields.measurement && normalizeMeasurement(fields.measurement);
     if (fields.measurement && !measurement) return invalid("measurement");
+    if (!range && draft.type !== "latest_water_reading" && !(draft.type === "pond_comparison" && measurement)) return missing("date_range");
+    const compareRange = fields.compare_range ? resolveRange(fields.compare_range, today) : undefined;
+    if (fields.compare_range && !compareRange) return invalid("compare_range");
+    let otherPond: PondChoice | undefined;
+    if (draft.type === "pond_comparison") {
+      const options = ponds.filter(item => item.id !== pond?.id);
+      const matches = fields.other_pond ? resolvePond(fields.other_pond, options) : [];
+      if (matches.length !== 1) return { question: { code: !fields.other_pond ? "missing" : matches.length ? "ambiguousPond" : "unknownPond",
+        field: "other_pond", ponds: (matches.length ? matches : options).slice(0, 200) } };
+      otherPond = matches[0];
+    }
     const category = fields.category && normalizeCategory(fields.category);
     if (fields.category && !category) return invalid("category");
-    return { query: { type: draft.type, pond, from: range ? range.from : null, to: range ? range.to : null,
+    const farmOnly = fields.expense_scope && /^(?:farm[- ]level(?: only)?|సాగు మొత్తానికి(?: మాత్రమే)?)$/u.test(fold(fields.expense_scope));
+    if (fields.expense_scope && (!farmOnly || fields.pond)) return invalid("expense_scope");
+    if (farmOnly) pond = null;
+    return { query: { type: draft.type, pond, ...(otherPond ? { otherPond } : {}), ...(compareRange ? { compareRange } : {}),
+      ...(farmOnly ? { farmOnly: true } : {}),
+      from: range ? range.from : null, to: range ? range.to : null,
       measurement: measurement || undefined, category: category || undefined } };
   }
 
   const date = fields.date ? resolveDay(fields.date, today) : today;
   if (!date) return invalid("date");
   const time = fields.time ? resolveTime(fields.time) : undefined;
-  if (fields.time && !time) return invalid("time");
+  if (fields.time && !time && !hasOnlyTimeOfDay(fields.time, today)) return invalid("time");
   const base = { id: draft.id, pondId: pond?.id ?? null, date, createdAt: now.toISOString(), source: "voice", notes: "" };
   let values: object;
   const quantity = spokenNumber(fields.quantity);
@@ -128,7 +148,7 @@ export function prepareDraft(draft: CommandDraft, context: Context): Checked {
         }
         readings[key] = value;
       }
-      if (!Object.keys(readings).length) return missing("water");
+      if (!Object.keys(readings).length) return missing((fields.measurement && normalizeMeasurement(fields.measurement)) || "water");
       values = { type: "water", ...readings };
       break;
     }

@@ -7,6 +7,9 @@ import { createExecutionHandler } from "../src/lib/commands/execution";
 import { dashboardMetrics, filterActivities, latestWater } from "../src/lib/farm/data";
 import { workspaceResultSchema } from "../src/lib/farm/repository";
 import { dailySeries } from "../src/lib/farm/reports";
+import { accountActivitySchema } from "../src/lib/farm/schemas";
+import { createReportHandler } from "../src/lib/queries/endpoint";
+import { reportResponseSchema } from "../src/lib/queries/contracts";
 import { migrateTestDatabase } from "./postgres";
 
 test("voice command migration enforces confirmed writes, tenant scope, idempotency and audited Undo", async (t) => {
@@ -150,6 +153,42 @@ test("voice command migration enforces confirmed writes, tenant scope, idempoten
       assert.equal((await workspace()).activities.length, 0);
       const view = await db.query<{ count: number }>("select count(*)::int count from public.aq_activity_records");
       assert.equal(view.rows[0].count, 0);
+      await as(user);
+    });
+
+    await t.test("report endpoint reads the real RLS ledger view within farm-local time boundaries", async () => {
+      let caller = user;
+      const report = createReportHandler({
+        now: () => new Date("2025-08-09T14:00:00.000Z"),
+        getSession: async () => ({
+          accountId: caller, farm: { id: caller === user ? farm : farmB, name: "Voice Test Farm" },
+          ponds: [{ id: caller === user ? pond : pondB, name: "Pond 1", active: true }],
+          async read(query, bounds) {
+            assert.ok(bounds);
+            const { rows } = await db.query<{ payload: unknown }>(
+              "select payload from public.aq_activity_records where farm_id = $1 and occurred_at >= $2::timestamptz and occurred_at < $3::timestamptz and payload->>'pondId' = $4 and payload->>'type' = 'feed' order by occurred_at",
+              [caller === user ? farm : farmB, bounds.start, bounds.end, query.pondId],
+            );
+            return rows.map(row => accountActivitySchema.parse(row.payload));
+          },
+        }),
+      });
+      const request = (pondId: string) => new Request("https://test.invalid/api/commands/query", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ language: "te", conversationId: randomUUID(), requestId: randomUUID(),
+          query: { type: "feed_total", range: { from: date, to: date }, pondId } }),
+      });
+      const response = reportResponseSchema.parse(await (await report(request(pond))).json());
+      assert.ok(response.ok);
+      assert.equal(response.report.rows[0].value, 25);
+      assert.match(response.report.speech.te, /25 కిలోలు/);
+      assert.equal((await workspace()).activities.length, 7);
+      caller = farmerB;
+      await as(farmerB);
+      assert.equal((await report(request(pond))).status, 403);
+      const empty = reportResponseSchema.parse(await (await report(request(pondB))).json());
+      assert.ok(empty.ok);
+      assert.equal(empty.report.rows[0].value, null);
       await as(user);
     });
 

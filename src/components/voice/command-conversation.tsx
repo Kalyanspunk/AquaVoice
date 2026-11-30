@@ -13,32 +13,14 @@ import { authCopy } from "@/data/auth-copy";
 import { useAppCopy } from "@/hooks/use-app-copy";
 import type { useCommandConversation } from "@/hooks/use-command-conversation";
 import { useFarmDay } from "@/hooks/use-farm-day";
-import type { ActivityPreview, CommandQuestion } from "@/lib/ai/contracts";
+import type { ActivityPreview } from "@/lib/ai/contracts";
+import { commandQuestionText } from "@/lib/ai/presentation";
 import { dateLabel } from "@/lib/farm/dates";
 import { waterUnit } from "@/lib/farm/presentation";
 import { measurementKeys } from "@/lib/farm/schemas";
 import { useFarmStore } from "@/lib/farm/store";
 
 type Conversation = ReturnType<typeof useCommandConversation>;
-type Copy = (typeof commandCopy)["en"];
-
-function questionText(question: CommandQuestion, copy: Copy) {
-  switch (question.code) {
-    case "replace": return copy.replace;
-    case "confirm": return copy.confirmPrompt;
-    case "unclear": return copy.unclear;
-    case "ambiguousActivity": return copy.ambiguousActivity;
-    case "unknownPond": return copy.pondUnknown;
-    case "ambiguousPond": return copy.pondAmbiguous;
-    case "missing":
-    case "invalid":
-      if (!question.field) return copy.unclear;
-      if (question.field === "pond") return copy.pondMissing;
-      if (question.field === "price_basis") return copy.price;
-      if (question.code === "invalid" && question.field === "quantity") return copy.invalidQuantity;
-      return question.code === "missing" ? copy.needs(copy.fields[question.field]) : copy.invalidField(copy.fields[question.field]);
-  }
-}
 
 function Details({ rows }: { rows: [string, string][] }) {
   return <dl className="grid gap-2 rounded-xl bg-background p-4 sm:grid-cols-2">
@@ -130,17 +112,20 @@ export function CommandConversation({ conversation, recording, onSpeak }: {
         {issue.code === "authentication" && <Button asChild size="sm" variant="secondary"><Link href="/login">{authCopy[language].login}</Link></Button>}
       </div>
     </ErrorState>}
-    {view && <Panel ref={panel} tabIndex={-1} className="grid gap-3 focus-visible:outline-2 focus-visible:outline-primary">
+    {view && !view.query && view.status !== "confirmed" && (view.question || view.preview || view.notice) && <Panel ref={panel} tabIndex={-1} className="grid gap-3 focus-visible:outline-2 focus-visible:outline-primary">
       {view.notice && view.notice !== "unknown" && <p role="status" className="font-semibold text-primary-dark">{copy[view.notice]}</p>}
       {view.question && <>
-        <SectionHeading>{questionText(view.question, copy)}</SectionHeading>
+        <SectionHeading>{commandQuestionText(view.question, copy)}</SectionHeading>
         {view.question.ponds && view.question.ponds.length > 0 &&
           <div className="flex flex-wrap gap-2">
             {view.question.ponds.slice(0, 12).map((pond) => <Button key={pond.id} variant="secondary" disabled={disabled}
               onClick={() => void act({ type: "choose_pond", pondId: pond.id })}>{pond.name}</Button>)}
           </div>}
         <div className="flex flex-wrap gap-2">
-          <Button onClick={onSpeak} disabled={disabled}><Mic aria-hidden="true" className="size-4" />{copy.recordAnswer}</Button>
+          <Button onClick={onSpeak} disabled={disabled}><Mic aria-hidden="true" className="size-4" />
+            {view.question.code === "multipleActivities" ? copy.recordOne : copy.recordAnswer}</Button>
+          {view.pendingId && !view.replacing && view.question.code === "invalid" && view.question.field === "time" &&
+            <Button variant="secondary" disabled={disabled} onClick={() => void act({ type: "skip_time" })}>{copy.skipTime}</Button>}
           {view.replacing && <>
             <Button variant="secondary" disabled={disabled} onClick={() => void act({ type: "replace" })}>{copy.replaceAction}</Button>
             <Button variant="secondary" disabled={disabled} onClick={() => void act({ type: "keep" })}>{copy.keepAction}</Button>
@@ -148,7 +133,7 @@ export function CommandConversation({ conversation, recording, onSpeak }: {
           {view.pendingId && <Button variant="ghost" disabled={disabled} onClick={() => void act({ type: "cancel" })}>{t.common.cancel}</Button>}
         </div>
       </>}
-      {view.preview && !view.replacing && view.status !== "confirmed" && <>
+      {view.preview && !view.replacing && <>
         <SectionHeading>{copy.preview}</SectionHeading>
         <Preview preview={view.preview} />
         {view.pendingId && view.status === "awaiting_confirmation" && <>
@@ -168,19 +153,6 @@ export function CommandConversation({ conversation, recording, onSpeak }: {
               return updated;
             }} />
         </Dialog>}
-      </>}
-      {view.query && <>
-        <SectionHeading>{copy.query}</SectionHeading>
-        <p role="status" className="text-sm text-muted">{copy.queryReady}</p>
-        <p className="font-extrabold">{copy.queries[view.query.type]}</p>
-        <Details rows={[
-          [t.activity.pond, view.query.pond?.name ?? t.common.farmWide],
-          [copy.dateRange, view.query.from && view.query.to
-            ? [dateLabel(view.query.from, language), ...(view.query.from === view.query.to ? [] : [dateLabel(view.query.to, language)])].join(" – ")
-            : copy.allDates],
-          ...(view.query.measurement ? [[copy.fields.measurement, copy.fields[view.query.measurement]] as [string, string]] : []),
-          ...(view.query.category ? [[copy.fields.category, t.categories[view.query.category]] as [string, string]] : []),
-        ]} />
       </>}
     </Panel>}
   </div>;

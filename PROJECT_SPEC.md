@@ -78,7 +78,7 @@ Execute the current signed and explicitly confirmed command revision through the
 
 ### Phase 7 — Farm questions, spoken replies and reports
 
-Execute validated farm queries against the farmer’s records and add spoken replies. Build summaries and exports, observability, accessibility remediation and carefully scoped connectivity resilience.
+Execute 15 allowlisted farm queries against authenticated, row-level-secured ledger records. Provide daily, weekly, and monthly summaries, contextual date and pond follow-ups, and Telugu and English written and spoken responses. Support Sarvam cloud synthesis and local browser voices, with explicit playback preferences and microphone coordination.
 
 ### Phase 8 — Security hardening and pilot launch
 
@@ -114,4 +114,4 @@ Complete threat modeling, penetration testing, privacy review, load testing, mul
 
 ## Current phase boundary
 
-Phase 6 connects authenticated voice confirmation to the real farm ledger. Spoken clarification, correction and cancellation happen before a write. Successful saves appear across the account screens. Existing manual activity writes and the local demo remain available. The hosted rollout requires the voice execution migration, the matching execution signing secret and verification with dedicated accounts. Phase 7 adds answers grounded in the farm ledger and spoken replies.
+Phase 7 adds read-only farm reports, spoken clarification and confirmation, and verified saved responses. It reuses the Phase 6 ledger view, transaction, and signing secret. Cloud synthesis is optional and depends on server configuration. Dedicated account acceptance and physical-device audio checks are required before Phase 8 deployment and pilot preparation.

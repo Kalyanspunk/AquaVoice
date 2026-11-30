@@ -11,6 +11,8 @@ import { ConfirmDialog } from "@/components/ui/dialog";
 import { SelectField } from "@/components/ui/form-fields";
 import { ErrorState, PageHeader, Panel, SectionHeading } from "@/components/ui/screen";
 import { LanguageSwitcher } from "@/components/voice/language-switcher";
+import { VoiceSettings } from "@/components/voice/voice-settings";
+import { browserVoice, type VoiceAvailability } from "@/lib/speech/tts-contracts";
 import { useAppCopy } from "@/hooks/use-app-copy";
 import { preferencesSchema, voiceStyles } from "@/lib/farm/schemas";
 import { resetDemo, switchWorkspace, updatePreferences, useFarmRepository, useFarmStore } from "@/lib/farm/store";
@@ -44,7 +46,7 @@ function ProfileForm({ workspace }: { workspace: Workspace }) {
   );
 }
 
-export function SettingsScreen() {
+export function SettingsScreen({ voice = browserVoice }: { voice?: VoiceAvailability } = {}) {
   const { t, language, selectLanguage, mode, farmHref } = useAppCopy();
   const { data, workspace } = useFarmStore();
   const copy = authCopy[language];
@@ -66,6 +68,7 @@ export function SettingsScreen() {
             <SectionHeading>{t.settings.language}</SectionHeading>
             <LanguageSwitcher {...{ language }} onChange={selectLanguage} label={t.common.language} />
           </Panel>
+          <VoiceSettings availability={voice} />
           {mode === "local" && <Panel className="space-y-3">
             <SectionHeading>{t.settings.voice}</SectionHeading>
             <SelectField label={t.settings.voiceStyle} value={data.preferences.voiceStyle} onChange={(event) => {
